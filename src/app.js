@@ -29,9 +29,12 @@ async function start() {
           body: { password: document.getElementById("password").value },
         });
         location.reload();
-      } catch {
-        document.getElementById("loginError").textContent =
-          "Unable to sign in. Check your password and try again.";
+      } catch (error) {
+        document.getElementById("loginError").textContent = error.status === 429
+          ? `Too many sign-in attempts. Please try again in ${Math.ceil(error.retryAfter / 60)} minutes.`
+          : error.status === 401
+            ? "That password wasn't recognized. Please check it and try again."
+            : "Can't connect to the dashboard. Check your connection and try again.";
       }
     };
   } else {

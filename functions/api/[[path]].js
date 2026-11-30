@@ -156,16 +156,21 @@ async function admin(request, env) {
   if (!password || expiry < Date.now() || issued > Date.now() + 60000 || expiry - issued > 30 * 86400000 || expiry <= issued) return false;
   return await equal(sig, await sign(env, BRAND + ":" + payload + ":" + await hash(password))) ? role : false;
 }
-async function limit(request, env, bucket, max) {
+async function limit(request, env, bucket, max, increment = true) {
   const ip = request.headers.get("CF-Connecting-IP") || "local";
   const window = Math.floor(Date.now() / 3600000);
   const key = await hash(ip + ":" + bucket + ":" + window);
-  const result = await env.DB.prepare(
-    "INSERT INTO rate_limits(brand_id,key,count,expires_at) VALUES(?,?,1,?) ON CONFLICT(brand_id,key) DO UPDATE SET count=count+1 RETURNING count",
-  )
-    .bind(BRAND, key, (window + 1) * 3600)
-    .first();
-  if (result.count > max) fail(429, "Too many requests. Try again later.");
+  let count;
+  if (increment) {
+    const result = await env.DB.prepare(
+      "INSERT INTO rate_limits(brand_id,key,count,expires_at) VALUES(?,?,1,?) ON CONFLICT(brand_id,key) DO UPDATE SET count=count+1 RETURNING count",
+    ).bind(BRAND, key, (window + 1) * 3600).first();
+    count = result.count;
+  } else {
+    const result = await env.DB.prepare("SELECT count FROM rate_limits WHERE brand_id=? AND key=?").bind(BRAND,key).first();
+    count = (result?.count || 0) + 1;
+  }
+  if (count > max) throw Object.assign(new Error("Too many requests. Try again later."), { status: 429, retryAfter: Math.max(1, Math.ceil((window + 1) * 3600 - Date.now() / 1000)) });
 }
 function publicEvent(e) {
   return e
@@ -272,13 +277,16 @@ export async function onRequest({ request, env, waitUntil }) {
       return json(publicEvent(event));
     }
     if (path === "/api/admin/login" && method === "POST") {
-      await limit(request, env, "login", 10);
+      await limit(request, env, "login-failed", 10, false);
       const b = await input(request);
       const password = str(b.password, 512, true);
       if (!env.ADMIN_PASSWORD) fail(503, "Admin password not configured");
       const isAdmin = await equal(password, env.ADMIN_PASSWORD);
       const isViewer = env.VIEWER_PASSWORD ? await equal(password, env.VIEWER_PASSWORD) : false;
-      if (!isAdmin && !isViewer) fail(401, "Invalid password");
+      if (!isAdmin && !isViewer) {
+        await limit(request, env, "login-failed", 10);
+        fail(401, "Invalid password");
+      }
       const role = isAdmin ? "admin" : "viewer";
       const rolePassword = isAdmin ? env.ADMIN_PASSWORD : env.VIEWER_PASSWORD;
       const now = Date.now();
@@ -508,6 +516,7 @@ export async function onRequest({ request, env, waitUntil }) {
     return json(
       { error: e.status ? e.message : "Unable to process request" },
       e.status || 500,
+      e.retryAfter ? { "Retry-After": String(e.retryAfter) } : {},
     );
   }
 }

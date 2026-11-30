@@ -332,3 +332,23 @@ test('viewer can present results but cannot access contacts or change events', a
   await page.locator('#logout').click();
   await expect(page.locator('#login')).toBeVisible();
 });
+
+test('successful sign-ins do not consume the failed-password allowance', async ({request}) => {
+  for (let i=0;i<12;i++) {
+    expect((await request.post('/api/admin/login',{data:{password}})).status()).toBe(200);
+  }
+  for (let i=0;i<10;i++) {
+    expect((await request.post('/api/admin/login',{data:{password:'wrong-password'}})).status()).toBe(401);
+  }
+  const blocked=await request.post('/api/admin/login',{data:{password}});
+  expect(blocked.status()).toBe(429);
+  expect(Number(blocked.headers()['retry-after'])).toBeGreaterThan(0);
+});
+
+test('login shows a specific temporary-block message', async ({page}) => {
+  await page.route('**/api/admin/login',route => route.fulfill({status:429,headers:{'Retry-After':'120'},json:{error:'Too many requests'}}));
+  await page.goto('/admin');
+  await page.locator('#password').fill('test-password');
+  await page.getByRole('button',{name:'Sign in',exact:true}).click();
+  await expect(page.locator('#loginError')).toHaveText('Too many sign-in attempts. Please try again in 2 minutes.');
+});
