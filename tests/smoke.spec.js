@@ -87,6 +87,25 @@ test("admin login, dashboard, event card, downloads, and logout", async ({
   const openedCard = await cardPage;
   await expect(openedCard.locator(".tent")).toBeVisible();
   expect(openedCard.url()).toContain("e=rimari_first");
+  await expect(openedCard.getByRole('button',{name:'Share QR Sign',exact:true})).toBeEnabled();
+  const printSize = await openedCard.getByRole('button',{name:'Print QR Sign',exact:true}).boundingBox();
+  const shareSize = await openedCard.getByRole('button',{name:'Share QR Sign',exact:true}).boundingBox();
+  expect(shareSize.width).toBe(printSize.width);
+  expect(shareSize.height).toBe(printSize.height);
+  expect(shareSize.y).toBe(printSize.y);
+  await openedCard.evaluate(() => Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>false}));
+  const signDownload = openedCard.waitForEvent('download');
+  await openedCard.getByRole('button',{name:'Share QR Sign',exact:true}).click();
+  const sign = await signDownload;
+  expect(sign.suggestedFilename()).toBe('rimari-qr-sign.png');
+  await sign.saveAs('screenshots/shared-qr-sign.png');
+  await openedCard.evaluate(() => {
+    Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>true});
+    Object.defineProperty(navigator,'share',{configurable:true,value:async ({files})=>{window.sharedSign={name:files[0].name,type:files[0].type,size:files[0].size};}});
+  });
+  await openedCard.getByRole('button',{name:'Share QR Sign',exact:true}).click();
+  await expect.poll(()=>openedCard.evaluate(()=>window.sharedSign?.type)).toBe('image/png');
+  expect(await openedCard.evaluate(()=>window.sharedSign.size)).toBeGreaterThan(1000);
   await openedCard.close();
   await expect(page.locator("#rpSampleBtn")).toHaveCount(0);
   for (const width of [320,390,430]) {

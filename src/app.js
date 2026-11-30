@@ -93,7 +93,16 @@ async function boot(session) {
     btn.className = "btn print-action";
     btn.textContent = "Print QR Sign";
     btn.onclick = () => print();
-    host.append(btn);
+    const actions = document.createElement("div");
+    actions.className = "qr-sign-actions";
+    const share = document.createElement("button");
+    share.id = "shareQRSign";
+    share.type = "button";
+    share.className = "btn print-action";
+    share.textContent = "Share QR Sign";
+    share.disabled = true;
+    actions.append(btn, share);
+    host.append(actions);
   }
 
   const $ = (id) => document.getElementById(id);
@@ -566,9 +575,65 @@ async function boot(session) {
       } catch { $("surveyShareStatus").textContent = "Could not save the QR code. You can take a screenshot instead."; }
     });
   }
+  let qrSignFile = null, signGeneration = 0;
+  async function prepareQRSign(link) {
+    if (route !== "card") return;
+    const generation = ++signGeneration;
+    const button = $("shareQRSign");
+    button.disabled = true;
+    try {
+      const qr = paintQR(document.createElement("canvas"), link, 8, 4);
+      const canvas = document.createElement("canvas");
+      canvas.width = qr.width + 780;
+      canvas.height = Math.max(500, qr.height + 96);
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#0B0B0C";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      const glow = context.createRadialGradient(canvas.width, canvas.height, 0, canvas.width, canvas.height, 600);
+      glow.addColorStop(0, "#174b46"); glow.addColorStop(1, "#0B0B0C");
+      context.fillStyle = glow; context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(qr, 48, (canvas.height - qr.height) / 2);
+      const x = qr.width + 100, center = canvas.height / 2;
+      const logo = new Image();
+      const ready = new Promise((resolve,reject) => { logo.onload=resolve;logo.onerror=reject; });
+      logo.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="40 45 300 265">' + document.getElementById("mark").innerHTML.replaceAll("currentColor", "#DFA161") + '</svg>');
+      await ready;
+      context.drawImage(logo, x, center - 146, 64, 58);
+      context.fillStyle = "#F5F5F7";
+      context.font = '500 28px -apple-system, BlinkMacSystemFont, Arial, sans-serif';
+      context.fillText("TEQUILA RIMARI", x + 82, center - 106);
+      context.font = '700 54px -apple-system, BlinkMacSystemFont, Arial, sans-serif';
+      context.fillText("We'd love your", x, center - 18);
+      context.fillText("thoughts.", x, center + 46);
+      context.fillStyle = "#b9b9bd";
+      context.font = '400 28px -apple-system, BlinkMacSystemFont, Arial, sans-serif';
+      context.fillText("Scan QR Code", x, center + 104);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+      if (!blob) throw new Error("No sign image");
+      if (generation !== signGeneration) return;
+      qrSignFile = new File([blob], "rimari-qr-sign.png", {type:"image/png"});
+      button.disabled = false;
+    } catch {
+      if (generation === signGeneration) button.textContent = "Refresh to share";
+    }
+  }
+  if (route === "card") $("shareQRSign").addEventListener("click", async () => {
+    if (!qrSignFile) return;
+    try {
+      if (navigator.share && navigator.canShare?.({files:[qrSignFile]})) {
+        await navigator.share({files:[qrSignFile],title:"Tequila Rimari QR Sign"});
+      } else {
+        await downloads.save({filename:qrSignFile.name,data:qrSignFile});
+        toast("QR sign downloaded. Attach the image to share it.");
+      }
+    } catch (error) {
+      if (error.name !== "AbortError") toast("Could not share. Try again or print the sign.");
+    }
+  });
   function drawCardQR(link) {
     try {
       paintQR(document.getElementById("qr"), link, 1, 2);
+      prepareQRSign(link);
     } catch (_) {}
   }
   /* Table card QR: the survey link until an event is created */

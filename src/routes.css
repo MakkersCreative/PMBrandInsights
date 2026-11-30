@@ -241,3 +241,8 @@ html:has(body[data-route="admin"]) { overscroll-behavior-y:contain; }
 
 .qrcard .btnrow { display:grid;grid-template-columns:repeat(3,minmax(0,1fr)); }
 .qrcard .btnrow .btn { width:100%;min-width:0;min-height:44px;justify-content:center;text-align:center; }
+
+.qr-sign-actions { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:24px; }
+.qr-sign-actions .print-action { width:100%;min-width:0;min-height:48px;margin-top:0;padding:12px 8px;font-size:15px; }
+.qr-sign-actions button:disabled { opacity:.5;cursor:wait; }
+@media print { .qr-sign-actions { display:none!important; } }
