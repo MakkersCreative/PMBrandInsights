@@ -1,1 +1,131 @@
-# BrandInsights
+# BrandInsights: Rimari Tequila Tasting Survey
+
+A Vite and vanilla JavaScript conversion of the supplied prototype, hosted on Cloudflare Pages with Pages Functions and D1. The original is preserved byte for byte in `design/original.html`. No external hosted authentication, analytics, database, QR, font or email service is used. Follow up opens the admin's mail app with guests in BCC for review before sending.
+
+## Before publishing
+
+- [ ] Create a free Cloudflare account and leave the project on the Free plan.
+- [ ] Put this source in your GitHub repository and enable Actions.
+- [ ] Create a D1 database and set the real ID in `wrangler.toml`.
+- [ ] Apply the remote migration.
+- [ ] Set encrypted `ADMIN_PASSWORD` and `SESSION_SECRET` for production and preview separately.
+- [ ] Connect Cloudflare Pages to GitHub and verify the DB binding.
+- [ ] Add the custom domain and verify DNS.
+- [ ] Test a real phone submission, confirm its row in the dashboard, scan the printed QR, and verify exports.
+
+## 1. Install the tools
+
+Install Node.js 22 or newer from [nodejs.org](https://nodejs.org/). Open a terminal inside this project and run:
+
+```sh
+npm ci
+```
+
+## 2. Try it locally
+
+Copy `.dev.vars.example` to `.dev.vars`. Replace both example values. Use a unique password and at least 32 random characters for the session secret. `.dev.vars` is ignored by Git; do not commit it.
+
+```sh
+npm run db:migrate:local
+npm run dev
+```
+
+Open `http://localhost:8788` for the survey, `/admin` for the dashboard, and `/admin/card` for the print card. Wrangler uses a local D1 database, not your live database. The seeded event is “Rimari Tasting”; change it in the dashboard before printing cards.
+
+## 3. Create your free Cloudflare database
+
+Create an account at [Cloudflare](https://dash.cloudflare.com/sign-up), then run:
+
+```sh
+npx wrangler login
+npx wrangler d1 create rimari-survey
+```
+
+The command prints a `database_id`. Paste it over the all-zero placeholder in `wrangler.toml`. Keep `binding = "DB"` and `database_name = "rimari-survey"`. Then run:
+
+```sh
+npm run db:migrate:remote
+```
+
+The database ID is configuration, not a password. Never put your admin password or session secret in `wrangler.toml`.
+
+## 4. Connect Pages to GitHub
+
+In Cloudflare, open **Workers & Pages → Create → Pages → Connect to Git**. Pick the repository containing this app. Set:
+
+| Setting | Value |
+| --- | --- |
+| Build command | `npm run build` |
+| Build output directory | `dist` |
+| Root directory | Folder containing this README, if not the repository root |
+| Node version | `22` |
+
+Cloudflare reads the D1 binding from `wrangler.toml`. Verify **Settings → Bindings → D1 database** has variable name **DB** and database **rimari-survey**. Wrangler configuration is the source of truth when present; keep the file and dashboard consistent. For preview deployments, use a separate preview database if you do not want preview submissions in production.
+
+Under **Settings → Variables and Secrets**, add **ADMIN_PASSWORD** and **SESSION_SECRET** as encrypted secrets, not plaintext build variables. Use a long, unique admin password and a session secret with at least 32 random characters. Set both for the intended environment and redeploy. Do not enable a paid Workers plan. Each push to the production branch then builds and deploys automatically. GitHub Actions separately checks the build and local D1 smoke tests; configure branch protection if you want those checks to gate merges.
+
+Cloudflare references: [D1 bindings](https://developers.cloudflare.com/pages/functions/bindings/#d1-databases), [Wrangler Pages configuration](https://developers.cloudflare.com/pages/functions/wrangler-configuration/).
+
+## 5. Add your domain
+
+Open the Pages project's **Custom domains → Set up a custom domain**, enter `rimaritequila.proofandmarket.com`, and follow the prompts.
+
+If your DNS is on Cloudflare, the record is normally added automatically. If your DNS is elsewhere, add a CNAME at that provider:
+
+| Type | Name | Target |
+| --- | --- | --- |
+| CNAME | `rimaritequila` | `<project-name>.pages.dev` |
+
+Add the domain in Pages before creating the CNAME. Wait for Cloudflare to show the domain and certificate as active, then visit `https://rimaritequila.proofandmarket.com`.
+
+## 6. Run an event
+
+1. Visit `/admin` and sign in.
+2. Click **Edit event**. Enter the name, date and venue. Keep the survey link as `https://rimaritequila.proofandmarket.com`.
+3. Click **Create QR code**. A new name/date creates a separate event and makes it current. The same name/date updates the existing event. Historical responses remain separate.
+4. Open **Print table card**. The current event's QR is loaded from the API. Click **Print table card** and choose your printer or Save as PDF. Scan the printed result on a phone before distributing it.
+5. Select an event in the dashboard to inspect its results. Click **Export CSV** to download guests. Click **Present** for the two slide recap, then download HTML or print to PDF.
+6. **Preview with sample data** uses generated browser data and never writes fake guests to D1.
+7. Review the follow up email and recipient list in your mail app before sending.
+
+QR codes use `?e=EVENT_ID`. Previously distributed `?event=EVENT_ID` links also work. The event ID is validated against D1 rather than trusting name/date metadata in the QR.
+
+## Change the admin password
+
+Change encrypted `ADMIN_PASSWORD` in Cloudflare and redeploy. Existing signed sessions become invalid because their signatures include the password digest. Changing `SESSION_SECRET` also invalidates every session. **Log out** clears the current browser cookie. Sessions expire after 30 days; the cookie is HttpOnly, Secure, and SameSite=Strict.
+
+## Add another brand later
+
+Copy `src/brands/rimari.json` to a new file and change its ID, guest/card/report fragments, links, images, colors and title. The guest copy and markup are kept in this config to preserve the approved design. Questions are configured there too. Theme CSS lives alongside the brand config. Select the new configuration in `src/app.js`, and set the server's `BRAND` and `BASE` constants to the matching brand and domain. Update metadata, deployment name, and event seed. Every data table has `brand_id` and every API query scopes to the server-selected brand; never select a data tenant from an untrusted request parameter. This version deploys one brand per Pages project, with a shared schema ready for additional brands. A runtime multi-brand domain router is a separate feature.
+
+## Free plan budget and limits
+
+Static routes bypass Functions using `public/_routes.json`. A normal guest uses one configuration request, one optional event lookup, one response creation, up to five progress writes, and one batched click write: approximately 8 to 9 requests. Retries, returning to previous questions, and multiple separated click bursts can add requests. Admin snapshots poll every 15 seconds only while visible. Responses paginate in batches of 500; admin polling reads all rows for the prototype's cross-event charts. For large histories, archive/export older events or add incremental reporting before quotas become tight.
+
+The design targets the requested Free limits: 100,000 Worker requests/day, 5 million D1 rows read/day, 100,000 rows written/day and 500 MB/database. Rate limiting itself consumes indexed D1 reads/writes. Free quotas are shared with other apps in your Cloudflare account, and no architecture can guarantee unlimited traffic stays below them. Monitor Cloudflare's usage dashboards and stay on Free so excess usage does not silently enable a paid plan. See [Cloudflare Pages limits](https://developers.cloudflare.com/pages/platform/limits/) and [D1 limits](https://developers.cloudflare.com/d1/platform/limits/).
+
+Abuse controls use hashed IP buckets in D1: 60 creates/hour/IP, 600 progress writes/hour/IP, 10 login attempts/hour/IP. Guests on shared venue Wi-Fi share that limit; adjust deliberately for larger events. Expired buckets are cleaned up in bounded batches on submissions. These controls reduce casual abuse; they do not replace traffic monitoring.
+
+## Build and test
+
+```sh
+npm run build
+npx playwright install chromium
+npm test
+```
+
+Tests start Wrangler with local D1 and disposable development credentials, finish the guest survey at 390 × 844, confirm the saved row through the authenticated API, exercise login/logout, exports, presentation and card, and check 320/430 px light/dark layouts. Test screenshots are saved in `screenshots/` and uploaded by GitHub Actions. Set `PLAYWRIGHT_CHANNEL=chrome` to use an installed Chrome locally.
+
+The production secrets are never used by the tests. Do not reuse the test values in Cloudflare.
+
+## Files
+
+- `src/app.js`: preserved interaction and report logic with route setup.
+- `src/db.js`: fetch adapter, visibility-aware snapshots, downloads and retry queue.
+- `src/brands/rimari.json`: brand markup, copy, questions and theme.
+- `src/prototype.css`, `src/routes.css`: original styling and fullscreen/route adjustments.
+- `functions/api/[[path]].js`: public and authenticated Pages API.
+- `migrations/0001_init.sql`: D1 tables and initial event.
+- `public/_headers`: static page security headers; API responses add their own headers.
+
+The admin shell is a public static page with a login screen. All private data and all admin writes require a verified server session. Response edit tokens are stored hashed in D1 and are never included in admin exports. Guest credentials and unsent writes are kept in sessionStorage in the current browser tab. Closing that tab can discard writes that have not reached the server; the thank you screen remains available during network failures as requested.

@@ -1,0 +1,250 @@
+import { test, expect } from "@playwright/test";
+import { mkdir } from "node:fs/promises";
+test.beforeEach(async ({ page }) => {
+  page.__errors = [];
+  page.on("pageerror", (e) => page.__errors.push(e.message));
+});
+test.afterEach(async ({ page }) => {
+  expect(page.__errors).toEqual([]);
+});
+const password = process.env.ADMIN_PASSWORD || "local-smoke-test-password";
+test("guest completes five questions and D1 contains the response", async ({
+  page,
+  request,
+}) => {
+  const guestRequests = [];
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname.startsWith("/api/"))
+      guestRequests.push(r.url());
+  });
+  await mkdir("screenshots", { recursive: true });
+  await page.goto("/?e=rimari_first");
+  await page.locator("#grab").click();
+  await page.locator("#name").fill("Smoke Guest");
+  const email = `smoke${Date.now()}@example.com`;
+  await page.locator("#email").fill(email);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: "screenshots/guest-welcome.png" });
+  await page.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(page.locator("#survey")).toBeVisible();
+  await page.locator(".opt").first().click();
+  await page.screenshot({ path: "screenshots/guest-question.png" });
+  for (let i = 0; i < 5; i++) {
+    if (i > 0) await page.locator(".opt").first().click();
+    await page.locator("#next").click();
+  }
+  await expect(page.locator("#done")).toBeVisible();
+  await expect(page.locator("#thx")).toHaveText("Thank you, Smoke.");
+  await page.screenshot({ path: "screenshots/guest-thank-you.png" });
+  await request.post("/api/admin/login", { data: { password } });
+  await expect
+    .poll(async () => {
+      const r = await request.get("/api/admin/responses?event=rimari_first");
+      const d = await r.json();
+      return d.rows?.find((x) => x.email === email)?.completed;
+    })
+    .toBe(true);
+  const rows = await (
+    await request.get("/api/admin/responses?event=rimari_first")
+  ).json();
+  const row = rows.rows.find((x) => x.email === email);
+  expect(Object.keys(row.answers)).toHaveLength(5);
+  expect(row.edit_token).toBeUndefined();
+  expect(guestRequests.length).toBeLessThanOrEqual(10);
+  const denied = await request.patch("/api/responses/" + row.rid, {
+    data: { edit_token: "wrong", name: "Tampered" },
+  });
+  expect(denied.status()).toBe(403);
+});
+test("admin login, dashboard, event card, downloads, and logout", async ({
+  page,
+}) => {
+  await page.goto("/admin");
+  await expect(
+    page.getByRole("button", { name: "Sign in", exact: true }),
+  ).toBeVisible();
+  await page.locator("#password").fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.locator("#report")).toBeVisible();
+  await expect(page.locator("#rpTitle")).not.toBeEmpty();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.screenshot({ path: "screenshots/dashboard.png", fullPage: true });
+  const qrDownload = page.waitForEvent("download");
+  await page.getByRole("button", {name:"Save image", exact:true}).click();
+  expect((await qrDownload).suggestedFilename()).toMatch(/\.png$/);
+  const cardPage = page.waitForEvent("popup");
+  await page.getByRole("button", {name:"Put on table card", exact:true}).click();
+  const openedCard = await cardPage;
+  await expect(openedCard.locator(".tent")).toBeVisible();
+  expect(openedCard.url()).toContain("e=rimari_first");
+  await openedCard.close();
+  await page.locator("#rpSampleBtn").click();
+  await expect(page.locator("#rpCsvBtn")).toBeVisible();
+  const csv = page.waitForEvent("download");
+  await page.locator("#rpCsvBtn").click();
+  expect((await csv).suggestedFilename()).toMatch(/\.csv$/);
+  await page.locator("#rpPresentBtn").click();
+  await expect(page.locator("#deckStage")).toBeVisible();
+  const slides = page.waitForEvent("download");
+  await page.locator("#deckDl").click();
+  expect((await slides).suggestedFilename()).toMatch(/\.html$/);
+  await page.goto("/admin/card");
+  await expect(page.locator(".tent")).toBeVisible();
+  expect(await page.locator("#qr").evaluate((c) => c.width)).toBeGreaterThan(
+    20,
+  );
+  await page.locator("#logout").click();
+  await expect(page.locator("#login")).toBeVisible();
+});
+for (const width of [320, 430])
+  for (const colorScheme of ["light", "dark"])
+    test(`responsive ${width} ${colorScheme}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 320 ? 568 : 932 });
+      await page.emulateMedia({ colorScheme });
+      await page.goto("/");
+      await page.locator("#grab").click();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      await expect(
+        page.getByRole("button", { name: "Submit", exact: true }),
+      ).toBeVisible();
+    });
+test("API rejects malformed data, cross origin writes and public admin reads", async ({
+  request,
+}) => {
+  expect((await request.get("/api/admin/responses")).status()).toBe(401);
+  expect(
+    (
+      await request.post("/api/responses", {
+        data: { event_id: "rimari_first", name: "A", email: "invalid" },
+      })
+    ).status(),
+  ).toBe(400);
+  expect(
+    (
+      await request.post("/api/responses", {
+        data: {
+          event_id: "rimari_first",
+          name: "A",
+          email: "a@example.com",
+          website: "spam",
+        },
+      })
+    ).status(),
+  ).toBe(400);
+  expect(
+    (
+      await request.post("/api/responses", {
+        headers: { Origin: "https://example.org" },
+        data: {},
+      })
+    ).status(),
+  ).toBe(403);
+  expect(
+    (
+      await request.post("/api/responses", {
+        data: {
+          event_id: "rimari_first",
+          name: "A",
+          email: "a@example.com",
+          other: "x".repeat(20000),
+        },
+      })
+    ).status(),
+  ).toBe(413);
+});
+test("retry recovers a saved POST whose acknowledgement was lost", async ({
+  page,
+  request,
+}) => {
+  let lost = false;
+  await page.route("**/api/responses", async (route) => {
+    if (route.request().method() === "POST" && !lost) {
+      lost = true;
+      await route.fetch();
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: '{"error":"simulated lost acknowledgement"}',
+      });
+    } else await route.continue();
+  });
+  await page.goto("/?e=rimari_first");
+  await page.locator("#grab").click();
+  await page.locator("#name").fill("Retry Guest");
+  const email = `retry${Date.now()}@example.com`;
+  await page.locator("#email").fill(email);
+  await page.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(page.locator("#survey")).toBeVisible();
+  for (let i = 0; i < 5; i++) {
+    await page.locator(".opt").first().click();
+    await page.locator("#next").click();
+  }
+  await expect(page.locator("#done")).toBeVisible();
+  expect(
+    (await request.post("/api/admin/login", { data: { password } })).ok(),
+  ).toBe(true);
+  await expect
+    .poll(
+      async () => {
+        const data = await (await request.get("/api/admin/responses")).json();
+        return data.rows?.filter((x) => x.email === email && x.completed)
+          .length;
+      },
+      { timeout: 15000 },
+    )
+    .toBe(1);
+});
+test("edit token merges answers and multiple click targets without regressions", async ({
+  request,
+}) => {
+  const created = await request.post("/api/responses", {
+    data: {
+      event_id: "rimari_first",
+      name: "API Guest",
+      email: "api@example.com",
+    },
+  });
+  expect(created.status()).toBe(201);
+  const credentials = await created.json();
+  expect(
+    (
+      await request.patch("/api/responses/" + credentials.rid, {
+        data: {
+          edit_token: credentials.edit_token,
+          answers: { favorite_cocktail: "Margarita" },
+          clicks: { instagram: 2, rimari_shop: 1 },
+        },
+      })
+    ).ok(),
+  ).toBe(true);
+  expect(
+    (
+      await request.patch("/api/responses/" + credentials.rid, {
+        data: {
+          edit_token: credentials.edit_token,
+          answers: { favorite_expression: "Blanco" },
+          clicks: { instagram: 1 },
+        },
+      })
+    ).ok(),
+  ).toBe(true);
+  expect(
+    (
+      await request.patch("/api/responses/" + credentials.rid, {
+        data: { edit_token: credentials.edit_token, completed: true },
+      })
+    ).status(),
+  ).toBe(400);
+  await request.post("/api/admin/login", { data: { password } });
+  const data = await (await request.get("/api/admin/responses")).json();
+  const saved = data.rows.find((x) => x.rid === credentials.rid);
+  expect(saved.clicks).toEqual({ instagram: 2, rimari_shop: 1 });
+  expect(saved.answers).toEqual({
+    favorite_cocktail: "Margarita",
+    favorite_expression: "Blanco",
+  });
+});
