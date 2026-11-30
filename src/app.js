@@ -371,6 +371,9 @@ async function boot() {
     sheet.classList.toggle("peek", mode === "peek");
     if (mode === "peek") sheet.scrollTop = 0;
     $("grab").setAttribute("aria-expanded", mode === "full");
+    const swipeLabel = mode === "peek" ? brand.guestCopy.swipeUp : brand.guestCopy.collapseForm;
+    $("grab").setAttribute("aria-label", swipeLabel);
+    $("grab").querySelector(".swipe-label").textContent = swipeLabel;
     $("shade").style.opacity = mode === "peek" ? 0 : 1;
   }
   (function () {
@@ -428,6 +431,7 @@ async function boot() {
     $("grab").addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
+        setSheet(sheetMode === "peek" ? "full" : "peek");
       }
     });
     sheet.addEventListener("focusin", (e) => {
