@@ -81,7 +81,7 @@ async function boot(session) {
     const nav = document.createElement("nav");
     nav.className = "admin-nav";
     nav.innerHTML =
-      '<a href="/admin">Dashboard</a>' + (CAN_MANAGE ? '<a href="/admin/card" target="_blank">Print QR Sign</a>' : '<span class="tag">View-only access</span>') + '<div class="admin-nav-controls">' + (route === 'admin' ? '<button id="refreshDashboard" class="chip" type="button">Refresh</button>' : '') + '<button id="logout" class="chip">Log out</button></div>';
+      '<a href="/admin">Dashboard</a>' + (CAN_MANAGE ? '<a href="/admin/card" target="_blank">Share QR Sign</a>' : '<span class="tag">View-only access</span>') + '<div class="admin-nav-controls">' + (route === 'admin' ? '<button id="refreshDashboard" class="chip" type="button">Refresh</button>' : '') + '<button id="logout" class="chip">Log out</button></div>';
     host.prepend(nav);
     document.getElementById("logout").onclick = async () => {
       await api("/api/admin/logout", { method: "POST", body: {} });
