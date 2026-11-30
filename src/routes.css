@@ -191,3 +191,21 @@ body {
   .qrcard .btnrow { display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:6px;width:100%; }
   .qrcard .btnrow .btn { width:100%;min-width:0;min-height:44px;margin:0;padding:10px 6px;font-size:13px;justify-content:center;text-align:center; }
 }
+
+/* Keep the dashboard inside the phone's safe area, including wide content. */
+.route-admin { width:100%;padding-left:max(20px,env(safe-area-inset-left));padding-right:max(20px,env(safe-area-inset-right));padding-bottom:max(24px,env(safe-area-inset-bottom)); }
+.route-admin .report { width:100%;min-width:0;margin-inline:auto; }
+.route-admin .rp-head>div,.route-admin .rgrid>*,.route-admin .kpis>*,.route-admin .fu>* { min-width:0; }
+.route-admin .rp-head h2,.route-admin .rp-meta { overflow-wrap:anywhere; }
+.route-admin .rgrid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.route-admin .rgrid.three { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.route-admin .kpis { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.route-admin .tablewrap { max-width:100%;overflow-x:auto; }
+.admin-nav { flex-wrap:wrap; }
+.admin-nav-controls { display:flex;gap:8px;margin-left:auto; }
+.admin-nav-controls button { margin-left:0;min-height:44px; }
+.dashboard-refresh-status { position:fixed;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:60;padding:12px 20px;border-radius:999px;background:var(--ink);color:var(--bg);font:500 14px var(--ui);box-shadow:0 4px 24px #0003;pointer-events:none; }
+html:has(body[data-route="admin"]) { overscroll-behavior-y:contain; }
+@media(max-width:900px) { .route-admin .rgrid.three { grid-template-columns:minmax(0,1fr); } }
+@media(max-width:820px) { .route-admin .kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:760px) { .route-admin .rgrid { grid-template-columns:minmax(0,1fr); } }

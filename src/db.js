@@ -34,9 +34,10 @@ function subscribe(path, callback, error) {
   }
   const pair = { callback, error };
   entry.callbacks.add(pair);
-  const update = async () => {
-    if (entry.running || document.hidden) return;
+  const update = () => {
+    if (entry.running || document.hidden) return entry.pending || Promise.resolve(false);
     entry.running = true;
+    entry.pending = (async () => {
     try {
       let s;
       if (path === "config/event") s = snapshot(await api("/api/config"));
@@ -61,11 +62,15 @@ function subscribe(path, callback, error) {
       }
       entry.last = s;
       entry.callbacks.forEach((x) => x.callback(s));
+      return true;
     } catch (e) {
       entry.callbacks.forEach((x) => x.error?.(e));
+      return false;
     } finally {
       entry.running = false;
     }
+    })();
+    return entry.pending;
   };
   entry.refresh = update;
   if (entry.last) callback(entry.last);
@@ -87,6 +92,10 @@ function subscribe(path, callback, error) {
   };
 }
 export const database = {
+  async refresh() {
+    const results = await Promise.all([...listeners.values()].map(entry => entry.refresh()));
+    if (results.some(ok => !ok)) throw new Error("Refresh failed");
+  },
   doc(path) {
     return {
       onSnapshot: (cb, err) => subscribe(path, cb, err),

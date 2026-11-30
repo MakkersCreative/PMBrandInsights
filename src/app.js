@@ -81,7 +81,7 @@ async function boot(session) {
     const nav = document.createElement("nav");
     nav.className = "admin-nav";
     nav.innerHTML =
-      '<a href="/admin">Dashboard</a>' + (CAN_MANAGE ? '<a href="/admin/card" target="_blank">Print QR Sign</a>' : '<span class="tag">View-only access</span>') + '<button id="logout" class="chip">Log out</button>';
+      '<a href="/admin">Dashboard</a>' + (CAN_MANAGE ? '<a href="/admin/card" target="_blank">Print QR Sign</a>' : '<span class="tag">View-only access</span>') + '<div class="admin-nav-controls">' + (route === 'admin' ? '<button id="refreshDashboard" class="chip" type="button">Refresh</button>' : '') + '<button id="logout" class="chip">Log out</button></div>';
     host.prepend(nav);
     document.getElementById("logout").onclick = async () => {
       await api("/api/admin/logout", { method: "POST", body: {} });
@@ -2118,6 +2118,57 @@ async function boot(session) {
         },
       );
     }
+  }
+  if (route === "admin") {
+    const refreshButton = $("refreshDashboard");
+    const indicator = document.createElement("div");
+    indicator.className = "dashboard-refresh-status";
+    indicator.setAttribute("role", "status");
+    indicator.hidden = true;
+    document.body.append(indicator);
+    let refreshing = false, pull = null, distance = 0;
+    async function refreshDashboard() {
+      if (refreshing) return;
+      refreshing = true;
+      refreshButton.disabled = true;
+      refreshButton.textContent = "Refreshing…";
+      $("report").setAttribute("aria-busy", "true");
+      indicator.hidden = false;
+      indicator.textContent = "Refreshing…";
+      try { await database.refresh(); toast("Results updated"); }
+      catch { toast("Couldn't refresh. Check your connection and try again."); }
+      finally {
+        refreshing = false;
+        refreshButton.disabled = false;
+        refreshButton.textContent = "Refresh";
+        $("report").removeAttribute("aria-busy");
+        indicator.hidden = true;
+      }
+    }
+    refreshButton.addEventListener("click", refreshDashboard);
+    document.addEventListener("touchstart", event => {
+      if (refreshing || window.scrollY > 0 || event.touches.length !== 1 || document.body.classList.contains("presenting") || event.target.closest('input,textarea,select,button,a,[contenteditable],dialog')) return;
+      pull = { x:event.touches[0].clientX, y:event.touches[0].clientY };
+      distance = 0;
+    }, {passive:true});
+    document.addEventListener("touchmove", event => {
+      if (!pull) return;
+      if (event.touches.length !== 1) { pull=null; indicator.hidden=true; return; }
+      const dy=event.touches[0].clientY-pull.y, dx=event.touches[0].clientX-pull.x;
+      if (Math.abs(dx)>Math.abs(dy) || window.scrollY>0 || dy<0) { pull=null; indicator.hidden=true; return; }
+      distance=dy;
+      if (dy>10) {
+        if (event.cancelable) event.preventDefault();
+        indicator.hidden=false;
+        indicator.textContent=dy>=85 ? "Release to refresh" : "Pull to refresh";
+      }
+    }, {passive:false});
+    document.addEventListener("touchend", () => {
+      const ready=pull && distance>=85;
+      pull=null; distance=0;
+      if (ready) refreshDashboard(); else if (!refreshing) indicator.hidden=true;
+    }, {passive:true});
+    document.addEventListener("touchcancel", () => { pull=null; distance=0; if (!refreshing) indicator.hidden=true; }, {passive:true});
   }
   reset();
   if (route === "admin") showView("report");

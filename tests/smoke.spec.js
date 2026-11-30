@@ -82,6 +82,10 @@ test("admin login, dashboard, event card, downloads, and logout", async ({
   await expect(page.locator("#rpSampleBtn")).toHaveCount(0);
   for (const width of [320,390,430]) {
     await page.setViewportSize({width,height:844});
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const report = await page.locator('#report').boundingBox();
+    expect(report.x).toBeGreaterThanOrEqual(20);
+    expect(report.x + report.width).toBeLessThanOrEqual(width - 20);
     const edit = await page.locator('#rpEditBtn').boundingBox();
     const csv = await page.locator('#rpCsvBtn').boundingBox();
     expect(Math.abs(edit.y-csv.y)).toBeLessThan(2);
@@ -91,6 +95,19 @@ test("admin login, dashboard, event card, downloads, and logout", async ({
     expect(Math.max(...buttons.map(b=>b.top))-Math.min(...buttons.map(b=>b.top))).toBeLessThan(2);
     expect(Math.max(...buttons.map(b=>b.right))).toBeLessThanOrEqual(width);
   }
+  const refreshed = page.waitForResponse(r => r.url().includes('/api/admin/responses') && r.status() === 200);
+  await page.getByRole('button',{name:'Refresh',exact:true}).click();
+  await refreshed;
+  await expect(page.getByRole('button',{name:'Refresh',exact:true})).toBeEnabled();
+  await page.evaluate(() => window.scrollTo(0,0));
+  const pulled = page.waitForResponse(r => r.url().includes('/api/admin/responses') && r.status() === 200);
+  await page.locator('#rpTitle').dispatchEvent('touchstart',{touches:[{identifier:1,clientX:100,clientY:100}]});
+  await page.locator('#rpTitle').dispatchEvent('touchmove',{touches:[{identifier:1,clientX:100,clientY:200}]});
+  await expect(page.getByRole('status').filter({hasText:'Release to refresh'})).toBeVisible();
+  await page.locator('#rpTitle').dispatchEvent('touchend',{touches:[]});
+  await pulled;
+  await expect(page.getByRole('button',{name:'Refresh',exact:true})).toBeEnabled();
+  await page.setViewportSize({width:430,height:932});
   await page.screenshot({path:'screenshots/dashboard-mobile-actions.png',fullPage:true});
   await expect(page.locator("#rpCsvBtn")).toBeVisible();
   const csv = page.waitForEvent("download");
