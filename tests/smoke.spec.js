@@ -124,6 +124,8 @@ test("admin login, dashboard, event card, downloads, and logout", async ({
   expect((await csv).suggestedFilename()).toMatch(/\.csv$/);
   await page.locator("#rpPresentBtn").click();
   await expect(page.locator("#deckStage")).toBeVisible();
+  await expect(page.locator('#deckScale .dk-brand-mark path').first()).toBeAttached();
+  await page.locator('#deckScale .dk-slide').screenshot({path:'screenshots/slides-branding.png'});
   const slides = page.waitForEvent("download");
   await page.locator("#deckDl").click();
   expect((await slides).suggestedFilename()).toMatch(/\.html$/);

@@ -1501,7 +1501,7 @@ async function boot(session) {
 .dk-slide *{box-sizing:border-box}
 .dk-top{display:flex;justify-content:space-between;align-items:flex-start}
 .dk-eyebrow{font-size:15px;font-weight:600;color:#B97A3E;letter-spacing:0}
-.dk-brand{font-size:13px;font-weight:600;letter-spacing:.16em;color:#6E6E73}
+.dk-brand{display:flex;flex-direction:column;align-items:center;gap:10px;flex-shrink:0;min-width:160px;font-size:13px;font-weight:600;letter-spacing:.16em;color:#6E6E73}\n.dk-brand-mark{display:block;width:64px;height:58px;color:#B97A3E}
 .dk-title{font-size:56px;font-weight:700;letter-spacing:-.035em;line-height:1.02;margin:10px 0 8px}
 .dk-meta{font-size:19px;color:#6E6E73}
 .dk-sample{position:absolute;top:0;left:0;right:0;background:#F7EBDD;color:#1D1D1F;font-size:13px;font-weight:500;text-align:center;padding:6px}
@@ -1598,6 +1598,7 @@ async function boot(session) {
   function deckHTML(list, ev, sample) {
     const D = deckData(list);
     const e = esc;
+    const slideBrand = '<div class="dk-brand"><svg class="dk-brand-mark" viewBox="40 45 300 265" aria-hidden="true">' + document.getElementById("mark").innerHTML + '</svg><span>TEQUILA RIMARI</span></div>';
     const when = [fmtDate(ev.date), ev.venue].filter(Boolean).join("  ·  ");
     const bars = (rows, total) => {
       const max = Math.max(1, ...rows.map((r) => r.v)),
@@ -1658,7 +1659,7 @@ async function boot(session) {
       );
 
     const s1 = `<section class="dk-slide">${samp}
-    <div class="dk-top"><div><div class="dk-eyebrow">Event recap</div><div class="dk-title">${e(ev.name || "Tasting results")}</div><div class="dk-meta">${e(when || "Tequila Rimari Blanco and Reposado")}</div></div><div class="dk-brand">TEQUILA RIMARI</div></div>
+    <div class="dk-top"><div><div class="dk-eyebrow">Event recap</div><div class="dk-title">${e(ev.name || "Tasting results")}</div><div class="dk-meta">${e(when || "Tequila Rimari Blanco and Reposado")}</div></div>${slideBrand}</div>
     <div class="dk-stats">
       <div class="dk-stat"><div class="l">Guests reached</div><div class="v">${D.guests}</div><div class="s">shared their details</div></div>
       <div class="dk-stat"><div class="l">Finished the survey</div><div class="v">${pct(D.done, D.guests)}%</div><div class="s">${D.done} of ${D.guests} guests</div></div>
@@ -1671,7 +1672,7 @@ async function boot(session) {
     </div>${foot(1)}</section>`;
 
     const s2 = `<section class="dk-slide">${samp}
-    <div class="dk-top"><div><div class="dk-eyebrow">What we learned</div><div class="dk-title" style="font-size:44px;margin-bottom:0">What guests told us</div></div><div class="dk-brand">TEQUILA RIMARI</div></div>
+    <div class="dk-top"><div><div class="dk-eyebrow">What we learned</div><div class="dk-title" style="font-size:44px;margin-bottom:0">What guests told us</div></div>${slideBrand}</div>
     <div class="dk-ins">
       <div class="dk-in"><div class="k">Price they pay today</div><div class="h">Most pay <em>${e(D.pr.first.k || "n/a")}</em></div><div class="s">${D.pr.n ? pct(D.pr.first.v, D.pr.n) + "% of " + D.pr.n + " guests, per 750 ml bottle" : "No answers yet"}</div></div>
       <div class="dk-in"><div class="k">Favorite cocktail</div><div class="h"><em>${e(D.ck.first.k || "n/a")}</em></div><div class="s">${D.ck.n ? pct(D.ck.first.v, D.ck.n) + "% of guests. Next: " + e(D.ck.second.k || "none") + " at " + pct(D.ck.second.v, D.ck.n) + "%" : "No answers yet"}</div></div>
