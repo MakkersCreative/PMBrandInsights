@@ -953,6 +953,7 @@ async function boot(session) {
     const evs = events(rpReal);
     const sel = $r("rpEvent");
     sel.hidden = rpSample || evs.length < 2;
+    $r("rpEventPicker").hidden = sel.hidden;
     if (!sel.hidden) {
       sel.innerHTML = "";
       evs.forEach((e) => {

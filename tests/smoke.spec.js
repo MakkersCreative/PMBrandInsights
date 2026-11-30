@@ -68,6 +68,15 @@ test("admin login, dashboard, event card, downloads, and logout", async ({
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.locator("#report")).toBeVisible();
   await expect(page.locator("#rpTitle")).not.toBeEmpty();
+  await page.request.post('/api/admin/events',{data:{id:'event_menu_test',name:'Second tasting',date:'2026-11-30',venue:'Atlanta'}});
+  await page.getByRole('button',{name:'Refresh',exact:true}).click();
+  await expect(page.locator('#rpEventPicker')).toBeVisible();
+  await expect(page.locator('#rpEventPicker span')).toHaveText('View Events');
+  await page.getByLabel('View Events',{exact:true}).selectOption('event_menu_test');
+  await expect(page.locator('#rpTitle')).toHaveText('Second tasting');
+  await expect(page.locator('#rpEvent')).toHaveValue('event_menu_test');
+  await page.getByLabel('View Events',{exact:true}).selectOption('rimari_first');
+
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.screenshot({ path: "screenshots/dashboard.png", fullPage: true });
   const qrDownload = page.waitForEvent("download");
