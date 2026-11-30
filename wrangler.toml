@@ -5,5 +5,5 @@ pages_build_output_dir = "dist"
 [[d1_databases]]
 binding = "DB"
 database_name = "rimari-survey"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "47629c03-a82b-4249-8969-dc902091f28d"
 migrations_dir = "migrations"
