@@ -214,3 +214,7 @@ html:has(body[data-route="admin"]) { overscroll-behavior-y:contain; }
 .event-picker::after { content:"";position:absolute;right:15px;width:6px;height:6px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:translateY(-2px) rotate(45deg);pointer-events:none; }
 .event-picker select { position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer; }
 .event-picker:focus-within { outline:3px solid var(--aqua);outline-offset:2px; }
+
+.rp-presentation-action { margin:0 0 24px;padding-top:6px; }
+.rp-presentation-action:has(>button[hidden]) { display:none; }
+.rp-presentation-action .chip { min-height:44px; }
