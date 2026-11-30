@@ -57,8 +57,9 @@ test("guest completes five questions and D1 contains the response", async ({
   expect(denied.status()).toBe(403);
 });
 test("admin login, dashboard, event card, downloads, and logout", async ({
-  page,
+  page, request,
 }) => {
+  await request.post('/api/responses', {data:{event_id:'rimari_first',name:'Dashboard Test',email:'dashboard@example.com'}});
   await page.goto("/admin");
   await expect(
     page.getByRole("button", { name: "Sign in", exact: true }),
@@ -78,7 +79,19 @@ test("admin login, dashboard, event card, downloads, and logout", async ({
   await expect(openedCard.locator(".tent")).toBeVisible();
   expect(openedCard.url()).toContain("e=rimari_first");
   await openedCard.close();
-  await page.locator("#rpSampleBtn").click();
+  await expect(page.locator("#rpSampleBtn")).toHaveCount(0);
+  for (const width of [320,390,430]) {
+    await page.setViewportSize({width,height:844});
+    const edit = await page.locator('#rpEditBtn').boundingBox();
+    const csv = await page.locator('#rpCsvBtn').boundingBox();
+    expect(Math.abs(edit.y-csv.y)).toBeLessThan(2);
+    await expect(page.locator('#rpEditBtn')).toHaveText('Edit Event');
+    const buttons = await page.locator('.qrcard .btnrow button').evaluateAll(nodes => nodes.map(n => ({top:n.getBoundingClientRect().top,right:n.getBoundingClientRect().right})));
+    expect(buttons).toHaveLength(3);
+    expect(Math.max(...buttons.map(b=>b.top))-Math.min(...buttons.map(b=>b.top))).toBeLessThan(2);
+    expect(Math.max(...buttons.map(b=>b.right))).toBeLessThanOrEqual(width);
+  }
+  await page.screenshot({path:'screenshots/dashboard-mobile-actions.png',fullPage:true});
   await expect(page.locator("#rpCsvBtn")).toBeVisible();
   const csv = page.waitForEvent("download");
   await page.locator("#rpCsvBtn").click();

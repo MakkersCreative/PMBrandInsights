@@ -180,3 +180,14 @@ body {
 .survey-share-actions .btn { margin:0;background:#E5B77F;color:#171718; }
 .survey-share-actions .ghost { background:#ffffff12;color:#FFF0D9; }
 #surveyShareStatus { margin-bottom:0; }
+
+.rp-manage-actions { display:flex;gap:8px;flex-wrap:nowrap; }
+@media (max-width:640px) {
+  .rp-actions { width:100%; }
+  .rp-actions select { flex-basis:100%;min-width:0; }
+  .rp-manage-actions .chip { white-space:nowrap;min-height:44px; }
+  .qrcard .qrinfo { width:100%;min-width:0; }
+  .qrcard .qrlink { overflow-wrap:anywhere; }
+  .qrcard .btnrow { display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:6px;width:100%; }
+  .qrcard .btnrow .btn { width:100%;min-width:0;min-height:44px;margin:0;padding:10px 6px;font-size:13px;justify-content:center;text-align:center; }
+}

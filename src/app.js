@@ -935,11 +935,6 @@ async function boot(session) {
     const body = $r("rpBody");
     body.innerHTML = "";
     const canSeeReal = DB && IS_ADMIN;
-    $r("rpSampleBtn").classList.toggle("on", rpSample);
-    $r("rpSampleBtn").setAttribute("aria-pressed", rpSample);
-    $r("rpSampleBtn").textContent = rpSample
-      ? "Showing sample data"
-      : "Preview with sample data";
     $r("rpEditBtn").hidden = !CAN_MANAGE || !canSeeReal || rpSample;
     $r("rpCsvBtn").hidden = !CAN_DL || !CAN_MANAGE;
     $r("rpPresentBtn").hidden = true;
@@ -1059,15 +1054,7 @@ async function boot(session) {
       const b1 = el("button", "btn send", "Set up the event");
       b1.type = "button";
       b1.addEventListener("click", openEdit);
-      const b2 = el("button", "btn ghost", "Preview with sample data");
-      b2.type = "button";
-      b2.addEventListener("click", () => {
-        rpSample = true;
-        rpSelInit = false;
-        renderReport();
-      });
       if (CAN_MANAGE) row.append(b1);
-      row.append(b2);
       n.append(row);
       body.append(n);
       if (evMeta.id && evMeta.id !== "unassigned") {
@@ -2033,12 +2020,7 @@ async function boot(session) {
     fuState.body = null;
     renderReport();
   });
-  $r("rpSampleBtn").addEventListener("click", () => {
-    rpSample = !rpSample;
-    rpSelInit = false;
-    fuState.body = null;
-    renderReport();
-  });
+
 
   /* Tooltip + toast */
   const tip = el("div", "tip");
