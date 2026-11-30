@@ -81,7 +81,7 @@ async function boot(session) {
     const nav = document.createElement("nav");
     nav.className = "admin-nav";
     nav.innerHTML =
-      '<a href="/admin">Dashboard</a>' + (CAN_MANAGE ? '<a href="/admin/card" target="_blank">Share QR Sign</a>' : '<span class="tag">View-only access</span>') + '<div class="admin-nav-controls">' + (route === 'admin' ? '<button id="refreshDashboard" class="chip" type="button">Refresh</button>' : '') + '<button id="logout" class="chip">Log out</button></div>';
+      '<a href="/admin">Dashboard</a>' + (CAN_MANAGE ? '<a href="/admin/card" target="_blank">Share QR code</a>' : '<span class="tag">View-only access</span>') + '<div class="admin-nav-controls">' + (route === 'admin' ? '<button id="refreshDashboard" class="chip" type="button">Refresh</button>' : '') + '<button id="logout" class="chip">Log out</button></div>';
     host.prepend(nav);
     document.getElementById("logout").onclick = async () => {
       await api("/api/admin/logout", { method: "POST", body: {} });
@@ -91,7 +91,7 @@ async function boot(session) {
   if (route === "card") {
     const btn = document.createElement("button");
     btn.className = "btn print-action";
-    btn.textContent = "Print QR Sign";
+    btn.textContent = "Print QR code";
     btn.onclick = () => print();
     const actions = document.createElement("div");
     actions.className = "qr-sign-actions";
@@ -99,7 +99,7 @@ async function boot(session) {
     share.id = "shareQRSign";
     share.type = "button";
     share.className = "btn print-action";
-    share.textContent = "Share QR Sign";
+    share.textContent = "Share QR code";
     share.disabled = true;
     actions.append(btn, share);
     host.append(actions);
@@ -611,7 +611,7 @@ async function boot(session) {
       const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
       if (!blob) throw new Error("No sign image");
       if (generation !== signGeneration) return;
-      qrSignFile = new File([blob], "rimari-qr-sign.png", {type:"image/png"});
+      qrSignFile = new File([blob], "rimari-qr-code.png", {type:"image/png"});
       button.disabled = false;
     } catch {
       if (generation === signGeneration) button.textContent = "Refresh to share";
@@ -621,10 +621,10 @@ async function boot(session) {
     if (!qrSignFile) return;
     try {
       if (navigator.share && navigator.canShare?.({files:[qrSignFile]})) {
-        await navigator.share({files:[qrSignFile],title:"Tequila Rimari QR Sign"});
+        await navigator.share({files:[qrSignFile],title:"Tequila Rimari QR code"});
       } else {
         await downloads.save({filename:qrSignFile.name,data:qrSignFile});
-        toast("QR sign downloaded. Attach the image to share it.");
+        toast("QR code downloaded. Attach the image to share it.");
       }
     } catch (error) {
       if (error.name !== "AbortError") toast("Could not share. Try again or print the sign.");
@@ -1965,13 +1965,13 @@ async function boot(session) {
         "sub",
         "Guests who scan this are filed under " +
           (ev.name || "this event") +
-          " automatically, with its date and venue. Create a printable QR sign or save the code as an image.",
+          " automatically, with its date and venue. Create a printable QR code or save the code as an image.",
       ),
     );
     const lk = el("div", "qrlink", link);
     right.append(lk);
     const row = el("div", "btnrow");
-    const card = el("button", "btn send", "Create QR Sign");
+    const card = el("button", "btn send", "Create QR code");
     card.type = "button";
     card.addEventListener("click", () => {
       window.open(
