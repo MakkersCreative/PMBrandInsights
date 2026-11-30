@@ -188,7 +188,7 @@ body {
   .rp-manage-actions .chip { white-space:nowrap;min-height:44px; }
   .qrcard .qrinfo { width:100%;min-width:0; }
   .qrcard .qrlink { overflow-wrap:anywhere; }
-  .qrcard .btnrow { display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:6px;width:100%; }
+  .qrcard .btnrow { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:100%; }
   .qrcard .btnrow .btn { width:100%;min-width:0;min-height:44px;margin:0;padding:10px 6px;font-size:13px;justify-content:center;text-align:center; }
 }
 
@@ -238,3 +238,6 @@ html:has(body[data-route="admin"]) { overscroll-behavior-y:contain; }
 @media(max-width:820px) {
   .rp-presentation-action .chip { width:calc((100% - 14px)/2); }
 }
+
+.qrcard .btnrow { display:grid;grid-template-columns:repeat(3,minmax(0,1fr)); }
+.qrcard .btnrow .btn { width:100%;min-width:0;min-height:44px;justify-content:center;text-align:center; }
