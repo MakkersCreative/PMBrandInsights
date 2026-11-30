@@ -164,3 +164,19 @@ body {
   .route-guest .sheet.peek .swipe-chevron { animation: swipe-invite 1.5s ease-in-out 3; }
   @keyframes swipe-invite { 0%,100% { transform: translateY(1px); } 50% { transform: translateY(-3px); } }
 }
+
+/* The opening brand mark quietly reveals event sharing. */
+.route-guest .shade { pointer-events:none; }
+.survey-share-trigger { display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;border:0;background:transparent;cursor:pointer;color:#F3C58E; }
+.survey-share-trigger:focus-visible { outline:2px solid #F3C58E;outline-offset:4px;border-radius:10px; }
+.survey-share { width:min(380px,calc(100vw - 32px));max-height:calc(100dvh - 40px);overflow:auto;border:1px solid #E5B77F55;border-radius:28px;background:#171718;color:#FFF0D9;padding:32px 24px 20px;text-align:center;box-shadow:0 24px 80px #0008; }
+.survey-share::backdrop { background:#0009;backdrop-filter:blur(8px); }
+.survey-share h2 { font-size:25px;letter-spacing:-.04em;margin:12px 0 8px; }
+.survey-share p { font-size:14px;line-height:1.5;color:#d3c7b7; }
+.survey-share-close { position:absolute;right:8px;top:8px;width:44px;height:44px;background:transparent;border:0;color:#FFF0D9;font-size:28px;cursor:pointer; }
+.survey-share canvas { display:block;width:min(100%,272px);height:auto;margin:24px auto 16px;border-radius:12px; }
+.survey-share a { color:#E5B77F;overflow-wrap:anywhere; }
+.survey-share-actions { display:grid;gap:10px;margin-top:24px; }
+.survey-share-actions .btn { margin:0;background:#E5B77F;color:#171718; }
+.survey-share-actions .ghost { background:#ffffff12;color:#FFF0D9; }
+#surveyShareStatus { margin-bottom:0; }

@@ -259,3 +259,28 @@ test("edit token merges answers and multiple click targets without regressions",
     favorite_expression: "Blanco",
   });
 });
+
+test("opening logo shares the current survey event without submitting a guest", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/api/events/rimari_first', route => route.fulfill({ json: {id: 'rimari_first', name: 'Rimari Tasting', venue: 'Atlanta', date: '2026-11-29'} }));
+  await page.goto('/?e=rimari_first&n=Rimari%20Tasting&v=Atlanta');
+  await expect(page.locator('#surveyShare')).not.toBeVisible();
+  await page.getByRole('button', { name: 'Share this survey', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  const link = await page.locator('#surveyShareLink').getAttribute('href');
+  expect(new URL(link).searchParams.get('e')).toBe('rimari_first');
+  expect(new URL(link).searchParams.get('n')).toBe('Rimari Tasting');
+  expect(new URL(link).searchParams.get('v')).toBe('Atlanta');
+  expect(await page.locator('#surveyShareQR').evaluate(c => c.width)).toBeGreaterThan(200);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save QR code', exact: true }).click();
+  expect((await download).suggestedFilename()).toBe('rimari-survey-qr.png');
+  await page.screenshot({ path: 'screenshots/survey-share.png' });
+  await page.getByRole('button', { name: 'Close survey sharing', exact: true }).click();
+  await expect(page.getByRole('dialog')).not.toBeVisible();
+  await expect(page.locator('#surveyShareTrigger')).toBeFocused();
+  await page.locator('#surveyShareTrigger').press('Enter');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).not.toBeVisible();
+});

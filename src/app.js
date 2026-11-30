@@ -529,6 +529,38 @@ async function boot() {
         if (q.isDark(r, c)) x.fillRect((c + m) * sc, (r + m) * sc, sc, sc);
     return canvas;
   }
+  if (route === "guest") {
+    const dialog = document.createElement("dialog");
+    dialog.className = "survey-share";
+    dialog.id = "surveyShare";
+    dialog.setAttribute("aria-labelledby", "surveyShareTitle");
+    dialog.innerHTML = '<button type="button" class="survey-share-close" aria-label="Close survey sharing">×</button><h2 id="surveyShareTitle">Share a little Rimari.</h2><p>Scan to open this survey on another phone.</p><canvas id="surveyShareQR" role="img" aria-label="QR code for this survey"></canvas><a id="surveyShareLink"></a><div class="survey-share-actions"><button type="button" class="btn" id="surveyShareSave">Save QR code</button><button type="button" class="btn ghost" id="surveyShareCopy">Copy link</button></div><p id="surveyShareStatus" role="status"></p>';
+    document.body.append(dialog);
+    const trigger = $("surveyShareTrigger");
+    let shareLink = "";
+    trigger.addEventListener("click", () => {
+      // Share the active event, never guest answers or contact information.
+      shareLink = TRACK.eventId ? eventLink({ id: TRACK.eventId, name: TRACK.eventName, date: TRACK.eventDate, venue: TRACK.eventVenue }) : SURVEY_BASE_DEFAULT;
+      paintQR($("surveyShareQR"), shareLink, 6, 4);
+      $("surveyShareLink").href = shareLink;
+      $("surveyShareLink").textContent = TRACK.eventName || "Tequila Rimari survey";
+      $("surveyShareStatus").textContent = "";
+      dialog.showModal();
+    });
+    dialog.querySelector(".survey-share-close").addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", (event) => { if (event.target === dialog) { const r = dialog.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) dialog.close(); } });
+    $("surveyShareCopy").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(shareLink); $("surveyShareStatus").textContent = "Link copied."; }
+      catch { $("surveyShareStatus").textContent = "Touch and hold the survey link above to copy it."; }
+    });
+    $("surveyShareSave").addEventListener("click", async () => {
+      try {
+        const data = await new Promise(resolve => $("surveyShareQR").toBlob(resolve, "image/png"));
+        if (!data) throw new Error("No image");
+        await downloads.save({ filename: "rimari-survey-qr.png", data });
+      } catch { $("surveyShareStatus").textContent = "Could not save the QR code. You can take a screenshot instead."; }
+    });
+  }
   function drawCardQR(link) {
     try {
       paintQR(document.getElementById("qr"), link, 1, 2);
