@@ -284,3 +284,38 @@ test("opening logo shares the current survey event without submitting a guest", 
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).not.toBeVisible();
 });
+
+test('viewer can present results but cannot access contacts or change events', async ({ page, request }) => {
+  await request.post('/api/responses', { data: {event_id:'rimari_first',name:'Private Viewer Test',email:'private-viewer@example.com',phone:'4045550100'} });
+  const login = await request.post('/api/admin/login', { data: { password: process.env.VIEWER_PASSWORD || 'local-viewer-test-password' } });
+  expect(login.ok()).toBe(true);
+  expect(await (await request.get('/api/admin/session')).json()).toEqual({admin:false,role:'viewer'});
+  const rows = (await (await request.get('/api/admin/responses')).json()).rows;
+  expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) {
+    for (const field of ['name','email','phone','venue','other']) expect(row[field]).toBeUndefined();
+  }
+  expect(JSON.stringify(rows)).not.toContain('private-viewer@example.com');
+  expect((await request.post('/api/admin/events',{data:{id:'viewer_bad',name:'Unauthorized'}})).status()).toBe(403);
+  expect((await request.put('/api/admin/config',{data:{current_event:'rimari_first'}})).status()).toBe(403);
+  const cookie = (await request.storageState()).cookies.find(c => c.name === 'rimari_session');
+  expect(cookie).toBeTruthy();
+  const forged = cookie.value.replace(':viewer:', ':admin:');
+  expect((await request.get('/api/admin/session',{headers:{Cookie:'rimari_session='+forged}})).status()).toBe(401);
+  await page.goto('/admin');
+  await page.locator('#password').fill(process.env.VIEWER_PASSWORD || 'local-viewer-test-password');
+  await page.getByRole('button',{name:'Sign in',exact:true}).click();
+  await expect(page.getByText('View-only access',{exact:true})).toBeVisible();
+  await expect(page.locator('#rpEditBtn')).toBeHidden();
+  await expect(page.locator('#rpCsvBtn')).toBeHidden();
+  await expect(page.getByRole('searchbox',{name:'Search guests'})).toHaveCount(0);
+  await expect(page.locator('#rpPresentBtn')).toBeVisible();
+  await page.locator('#rpPresentBtn').click();
+  await expect(page.locator('#deckShare')).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.locator('#deckDl').click();
+  expect((await download).suggestedFilename()).toMatch(/_recap\.html$/);
+  await page.locator('#deckClose').click();
+  await page.locator('#logout').click();
+  await expect(page.locator('#login')).toBeVisible();
+});

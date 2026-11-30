@@ -16,6 +16,7 @@ export default defineConfig({
     env: {
       CLOUDFLARE_INCLUDE_PROCESS_ENV: "true",
       ADMIN_PASSWORD: process.env.ADMIN_PASSWORD || "local-smoke-test-password",
+      VIEWER_PASSWORD: process.env.VIEWER_PASSWORD || "local-viewer-test-password",
       SESSION_SECRET:
         process.env.SESSION_SECRET ||
         "local-test-only-secret-at-least-32-characters",

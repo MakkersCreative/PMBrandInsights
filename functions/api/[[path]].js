@@ -149,21 +149,12 @@ async function admin(request, env) {
     ?.slice(COOKIE.length + 1);
   if (!token || token.length > 300) return false;
   const [payload, sig] = token.split(".");
-  if (!/^\d+:\d+:[a-f0-9]+$/.test(payload || "") || !sig) return false;
-  const [expiry, issued] = payload.split(":").map(Number);
-  if (
-    expiry < Date.now() ||
-    issued > Date.now() + 60000 ||
-    expiry - issued > 30 * 86400000
-  )
-    return false;
-  return equal(
-    sig,
-    await sign(
-      env,
-      BRAND + ":" + payload + ":" + (await hash(env.ADMIN_PASSWORD || "")),
-    ),
-  );
+  if (!/^\d+:\d+:(admin|viewer):[a-f0-9]+$/.test(payload || "") || !sig) return false;
+  const [expiryText, issuedText, role] = payload.split(":");
+  const expiry = Number(expiryText), issued = Number(issuedText);
+  const password = role === "admin" ? env.ADMIN_PASSWORD : env.VIEWER_PASSWORD;
+  if (!password || expiry < Date.now() || issued > Date.now() + 60000 || expiry - issued > 30 * 86400000 || expiry <= issued) return false;
+  return await equal(sig, await sign(env, BRAND + ":" + payload + ":" + await hash(password))) ? role : false;
 }
 async function limit(request, env, bucket, max) {
   const ip = request.headers.get("CF-Connecting-IP") || "local";
@@ -285,29 +276,34 @@ export async function onRequest({ request, env, waitUntil }) {
       const b = await input(request);
       const password = str(b.password, 512, true);
       if (!env.ADMIN_PASSWORD) fail(503, "Admin password not configured");
-      if (!(await equal(password, env.ADMIN_PASSWORD)))
-        fail(401, "Invalid password");
+      const isAdmin = await equal(password, env.ADMIN_PASSWORD);
+      const isViewer = env.VIEWER_PASSWORD ? await equal(password, env.VIEWER_PASSWORD) : false;
+      if (!isAdmin && !isViewer) fail(401, "Invalid password");
+      const role = isAdmin ? "admin" : "viewer";
+      const rolePassword = isAdmin ? env.ADMIN_PASSWORD : env.VIEWER_PASSWORD;
       const now = Date.now();
-      const payload = `${now + 30 * 86400000}:${now}:${crypto.randomUUID().replaceAll("-", "")}`;
+      const payload = `${now + 30 * 86400000}:${now}:${role}:${crypto.randomUUID().replaceAll("-", "")}`;
       const token =
         payload +
         "." +
         (await sign(
           env,
-          BRAND + ":" + payload + ":" + (await hash(env.ADMIN_PASSWORD)),
+          BRAND + ":" + payload + ":" + (await hash(rolePassword)),
         ));
       return json({ ok: true }, 200, {
         "Set-Cookie": `${COOKIE}=${token}; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000`,
       });
     }
     if (path.startsWith("/api/admin/")) {
-      if (!(await admin(request, env))) fail(401, "Sign in required");
+      const role = await admin(request, env);
+      if (!role) fail(401, "Sign in required");
       if (path === "/api/admin/session" && method === "GET")
-        return json({ admin: true });
+        return json({ admin: role === "admin", role });
       if (path === "/api/admin/logout" && method === "POST")
         return json({ ok: true }, 200, {
           "Set-Cookie": `${COOKIE}=; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=0`,
         });
+      if (role !== "admin" && !["GET", "HEAD"].includes(method)) fail(403, "View-only access");
       if (path === "/api/admin/events" && method === "GET") {
         const r = await env.DB.prepare(
           "SELECT * FROM events WHERE brand_id=? ORDER BY created_at DESC LIMIT 1000",
@@ -381,7 +377,12 @@ export async function onRequest({ request, env, waitUntil }) {
         const more = r.results.length > 500,
           rows = r.results.slice(0, 500);
         return json({
-          rows: rows.map(row),
+          rows: await Promise.all(rows.map(async r => {
+            const value = row(r);
+            if (role === "admin") return value;
+            const { name, email, phone, venue, other, ...results } = value;
+            return { ...results, email_key: email ? await sign(env, "email-count:" + BRAND + ":" + email.toLowerCase()) : "" };
+          })),
           nextCursor: more ? rows.at(-1).rid : null,
         });
       }

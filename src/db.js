@@ -116,7 +116,7 @@ export const database = {
 };
 export const canEdit = () =>
   api("/api/admin/session").then(
-    () => true,
+    session => session.role === "admin",
     () => false,
   );
 // One serialized queue per event. Persist both credentials and the latest unsent snapshot.

@@ -8,7 +8,7 @@ A Vite and vanilla JavaScript conversion of the supplied prototype, hosted on Cl
 - [ ] Put this source in your GitHub repository and enable Actions.
 - [ ] Create a D1 database and set the real ID in `wrangler.toml`.
 - [ ] Apply the remote migration.
-- [ ] Set encrypted `ADMIN_PASSWORD` and `SESSION_SECRET` for production and preview separately.
+- [ ] Set encrypted `ADMIN_PASSWORD`, `VIEWER_PASSWORD`, and `SESSION_SECRET` for production and preview separately.
 - [ ] Connect Cloudflare Pages to GitHub and verify the DB binding.
 - [ ] Add the custom domain and verify DNS.
 - [ ] Test a real phone submission, confirm its row in the dashboard, scan the printed QR, and verify exports.
@@ -23,7 +23,7 @@ npm ci
 
 ## 2. Try it locally
 
-Copy `.dev.vars.example` to `.dev.vars`. Replace both example values. Use a unique password and at least 32 random characters for the session secret. `.dev.vars` is ignored by Git; do not commit it.
+Copy `.dev.vars.example` to `.dev.vars`. Replace all example values. Use a unique password and at least 32 random characters for the session secret. `.dev.vars` is ignored by Git; do not commit it.
 
 ```sh
 npm run db:migrate:local
@@ -62,7 +62,7 @@ In Cloudflare, open **Workers & Pages → Create → Pages → Connect to Git**.
 
 Cloudflare reads the D1 binding from `wrangler.toml`. Verify **Settings → Bindings → D1 database** has variable name **DB** and database **rimari-survey**. Wrangler configuration is the source of truth when present; keep the file and dashboard consistent. For preview deployments, use a separate preview database if you do not want preview submissions in production.
 
-Under **Settings → Variables and Secrets**, add **ADMIN_PASSWORD** and **SESSION_SECRET** as encrypted secrets, not plaintext build variables. Use a long, unique admin password and a session secret with at least 32 random characters. Set both for the intended environment and redeploy. Do not enable a paid Workers plan. Each push to the production branch then builds and deploys automatically. GitHub Actions separately checks the build and local D1 smoke tests; configure branch protection if you want those checks to gate merges.
+Under **Settings → Variables and Secrets**, add **ADMIN_PASSWORD**, **VIEWER_PASSWORD**, and **SESSION_SECRET** as encrypted secrets, not plaintext build variables. Use distinct, unique dashboard passwords and a session secret with at least 32 random characters. Set all three for the intended environment and redeploy. Do not enable a paid Workers plan. Each push to the production branch then builds and deploys automatically. GitHub Actions separately checks the build and local D1 smoke tests; configure branch protection if you want those checks to gate merges.
 
 Cloudflare references: [D1 bindings](https://developers.cloudflare.com/pages/functions/bindings/#d1-databases), [Wrangler Pages configuration](https://developers.cloudflare.com/pages/functions/wrangler-configuration/).
 
@@ -90,9 +90,11 @@ Add the domain in Pages before creating the CNAME. Wait for Cloudflare to show t
 
 QR codes use `?e=EVENT_ID`. Previously distributed `?event=EVENT_ID` links also work. The event ID is validated against D1 rather than trusting name/date metadata in the QR.
 
-## Change the admin password
+## Dashboard access and password changes
 
-Change encrypted `ADMIN_PASSWORD` in Cloudflare and redeploy. Existing signed sessions become invalid because their signatures include the password digest. Changing `SESSION_SECRET` also invalidates every session. **Log out** clears the current browser cookie. Sessions expire after 30 days; the cookie is HttpOnly, Secure, and SameSite=Strict.
+The same login page accepts two passwords. `ADMIN_PASSWORD` grants event management, guest contacts, exports, results, and presentations. `VIEWER_PASSWORD` grants read-only results and presentation sharing; the server strips contact fields and blocks all writes except logout. Email totals use keyed anonymous identifiers so counts remain accurate without exposing addresses.
+
+Change encrypted `ADMIN_PASSWORD` or `VIEWER_PASSWORD` in Cloudflare and redeploy. Existing signed sessions become invalid because their signatures include the password digest. Changing `SESSION_SECRET` also invalidates every session. **Log out** clears the current browser cookie. Sessions expire after 30 days; the cookie is HttpOnly, Secure, and SameSite=Strict.
 
 ## Add another brand later
 

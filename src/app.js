@@ -20,7 +20,7 @@ async function start() {
   if (route !== "guest" && !session) {
     document.body.innerHTML =
       brand.symbols +
-      `<main class="login"><svg class="mark"><use href="#mark"/></svg><h1>Rimari</h1><p>Sign in to your event dashboard.</p><form id="login"><label for="password">Admin password</label><input id="password" type="password" autocomplete="current-password" required maxlength="512"><button class="btn">Sign in</button><p id="loginError" role="alert"></p></form></main>`;
+      `<main class="login"><svg class="mark"><use href="#mark"/></svg><h1>Rimari</h1><p>Sign in to your event dashboard.</p><form id="login"><label for="password">Dashboard password</label><input id="password" type="password" autocomplete="current-password" required maxlength="512"><button class="btn">Sign in</button><p id="loginError" role="alert"></p></form></main>`;
     document.getElementById("login").onsubmit = async (e) => {
       e.preventDefault();
       try {
@@ -35,11 +35,13 @@ async function start() {
       }
     };
   } else {
-    await boot();
+    if (route === "card" && session?.role !== "admin") { location.replace("/admin"); return; }
+    await boot(session);
   }
 }
 start();
-async function boot() {
+async function boot(session) {
+  const CAN_MANAGE = session?.role === "admin";
   const stash = document.createElement("div");
   stash.hidden = true;
   stash.id = "prototype-support";
@@ -76,7 +78,7 @@ async function boot() {
     const nav = document.createElement("nav");
     nav.className = "admin-nav";
     nav.innerHTML =
-      '<a href="/admin">Dashboard</a><a href="/admin/card" target="_blank">Print table card</a><button id="logout" class="chip">Log out</button>';
+      '<a href="/admin">Dashboard</a>' + (CAN_MANAGE ? '<a href="/admin/card" target="_blank">Print table card</a>' : '<span class="tag">View-only access</span>') + '<button id="logout" class="chip">Log out</button>';
     host.prepend(nav);
     document.getElementById("logout").onclick = async () => {
       await api("/api/admin/logout", { method: "POST", body: {} });
@@ -938,8 +940,8 @@ async function boot() {
     $r("rpSampleBtn").textContent = rpSample
       ? "Showing sample data"
       : "Preview with sample data";
-    $r("rpEditBtn").hidden = !canSeeReal || rpSample;
-    $r("rpCsvBtn").hidden = !CAN_DL;
+    $r("rpEditBtn").hidden = !CAN_MANAGE || !canSeeReal || rpSample;
+    $r("rpCsvBtn").hidden = !CAN_DL || !CAN_MANAGE;
     $r("rpPresentBtn").hidden = true;
 
     const banner = $r("rpBanner");
@@ -1064,7 +1066,8 @@ async function boot() {
         rpSelInit = false;
         renderReport();
       });
-      row.append(b1, b2);
+      if (CAN_MANAGE) row.append(b1);
+      row.append(b2);
       n.append(row);
       body.append(n);
       if (evMeta.id && evMeta.id !== "unassigned") {
@@ -1072,7 +1075,7 @@ async function boot() {
         n.querySelector("p").textContent =
           "Print the event QR code below. Every guest who scans it is filed under this event, and results show up here live.";
         b1.textContent = "Edit event";
-        body.append(qrCard(evMeta));
+        if (CAN_MANAGE) body.append(qrCard(evMeta));
       }
       return;
     }
@@ -1083,7 +1086,7 @@ async function boot() {
       buyers = list.filter(hasBuy);
     const emails = [
       ...new Set(
-        list.map((x) => (x.email || "").toLowerCase()).filter(Boolean),
+        list.map((x) => (x.email || x.email_key || "").toLowerCase()).filter(Boolean),
       ),
     ];
     if (!rpSelInit) {
@@ -1232,9 +1235,9 @@ async function boot() {
     body.append(g3);
 
     // Guests + follow up
-    body.append(followCard(list, evMeta), guestCard(list));
+    if (CAN_MANAGE) body.append(followCard(list, evMeta), guestCard(list));
     if (!rpSample && evMeta.id && evMeta.id !== "unassigned")
-      body.append(qrCard(evMeta));
+      if (CAN_MANAGE) body.append(qrCard(evMeta));
   }
 
   function guestCard(list) {
@@ -1548,7 +1551,7 @@ async function boot() {
       buyers = list.filter(hasBuy);
     const emails = [
       ...new Set(
-        list.map((x) => (x.email || "").toLowerCase()).filter(Boolean),
+        list.map((x) => (x.email || x.email_key || "").toLowerCase()).filter(Boolean),
       ),
     ].length;
     const pick = dist(list, "rimari_favorite", [
@@ -1823,6 +1826,7 @@ async function boot() {
 
   /* CSV export */
   $r("rpCsvBtn").addEventListener("click", async () => {
+    if (!CAN_MANAGE) return;
     const list = currentList();
     if (!list.length) {
       toast("No guests to export yet");
@@ -1959,6 +1963,7 @@ async function boot() {
 
   /* Event settings (owner and editors) */
   function openEdit() {
+    if (!CAN_MANAGE) return;
     if (rpSample) {
       rpSample = false;
       rpSelInit = false;
@@ -1978,7 +1983,7 @@ async function boot() {
   );
   $r("evEdit").addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (!DB) return;
+    if (!DB || !CAN_MANAGE) return;
     const name = $r("evName").value.trim(),
       date = $r("evDate").value,
       venue = $r("evVenue").value.trim();
