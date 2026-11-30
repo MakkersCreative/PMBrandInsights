@@ -1,21 +1,21 @@
 {
   "id": "/",
-  "name": "Rimari",
-  "short_name": "Rimari",
-  "description": "Share your thoughts on tonight’s Tequila Rimari tasting.",
+  "name": "Rimari Tequila Survey",
+  "short_name": "Rimari Tequila Survey",
+  "description": "Share your thoughts on tonight\u2019s Tequila Rimari tasting.",
   "scope": "/",
   "display": "standalone",
   "background_color": "#131313",
-  "theme_color": "#E5B77F",
+  "theme_color": "#00666B",
   "icons": [
     {
-      "src": "/icons/rimari-192.png?v=4",
+      "src": "/icons/rimari-192.png?v=5",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/icons/rimari-512.png?v=4",
+      "src": "/icons/rimari-512.png?v=5",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
