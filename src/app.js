@@ -78,7 +78,7 @@ async function boot(session) {
     const nav = document.createElement("nav");
     nav.className = "admin-nav";
     nav.innerHTML =
-      '<a href="/admin">Dashboard</a>' + (CAN_MANAGE ? '<a href="/admin/card" target="_blank">Print table card</a>' : '<span class="tag">View-only access</span>') + '<button id="logout" class="chip">Log out</button>';
+      '<a href="/admin">Dashboard</a>' + (CAN_MANAGE ? '<a href="/admin/card" target="_blank">Print QR Sign</a>' : '<span class="tag">View-only access</span>') + '<button id="logout" class="chip">Log out</button>';
     host.prepend(nav);
     document.getElementById("logout").onclick = async () => {
       await api("/api/admin/logout", { method: "POST", body: {} });
@@ -88,7 +88,7 @@ async function boot(session) {
   if (route === "card") {
     const btn = document.createElement("button");
     btn.className = "btn print-action";
-    btn.textContent = "Print table card";
+    btn.textContent = "Print QR Sign";
     btn.onclick = () => print();
     host.append(btn);
   }
@@ -1895,13 +1895,13 @@ async function boot(session) {
         "sub",
         "Guests who scan this are filed under " +
           (ev.name || "this event") +
-          " automatically, with its date and venue. Print it on the table card or save it as an image.",
+          " automatically, with its date and venue. Create a printable QR sign or save the code as an image.",
       ),
     );
     const lk = el("div", "qrlink", link);
     right.append(lk);
     const row = el("div", "btnrow");
-    const card = el("button", "btn send", "Put on table card");
+    const card = el("button", "btn send", "Create QR Sign");
     card.type = "button";
     card.addEventListener("click", () => {
       window.open(

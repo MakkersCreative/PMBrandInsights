@@ -74,7 +74,7 @@ test("admin login, dashboard, event card, downloads, and logout", async ({
   await page.getByRole("button", {name:"Save image", exact:true}).click();
   expect((await qrDownload).suggestedFilename()).toMatch(/\.png$/);
   const cardPage = page.waitForEvent("popup");
-  await page.getByRole("button", {name:"Put on table card", exact:true}).click();
+  await page.getByRole("button", {name:"Create QR Sign", exact:true}).click();
   const openedCard = await cardPage;
   await expect(openedCard.locator(".tent")).toBeVisible();
   expect(openedCard.url()).toContain("e=rimari_first");
