@@ -1685,7 +1685,7 @@ async function boot() {
       ov.innerHTML =
         "<style>" +
         DECK_CSS +
-        '</style><div class="deck-bar"><span class="deck-ttl" id="deckTtl"></span><div class="deck-acts"><button type="button" class="deck-b" id="deckDl">Download slides</button><button type="button" class="deck-b" id="deckPrint">Print or save PDF</button><button type="button" class="deck-b deck-x" id="deckClose" aria-label="Close presentation">Done</button></div></div><div class="deck-stage" id="deckStage"><div class="deck-scale" id="deckScale"></div></div><div class="deck-nav"><button type="button" class="deck-arrow" id="deckPrev" aria-label="Previous slide">‹</button><span id="deckNum"></span><button type="button" class="deck-arrow" id="deckNext" aria-label="Next slide">›</button></div><div class="deck-print" id="deckPrintArea"></div>';
+        '</style><div class="deck-bar"><span class="deck-ttl" id="deckTtl"></span><div class="deck-acts"><button type="button" class="deck-b" id="deckShare">Share slides</button><button type="button" class="deck-b" id="deckDl">Download slides</button><button type="button" class="deck-b" id="deckPrint">Print or save PDF</button><button type="button" class="deck-b deck-x" id="deckClose" aria-label="Close presentation">Done</button></div></div><div class="deck-stage" id="deckStage"><div class="deck-scale" id="deckScale"></div></div><div class="deck-nav"><button type="button" class="deck-arrow" id="deckPrev" aria-label="Previous slide">‹</button><span id="deckNum"></span><button type="button" class="deck-arrow" id="deckNext" aria-label="Next slide">›</button></div><div class="deck-print" id="deckPrintArea"></div>';
       document.body.append(ov);
       $r("deckPrev").addEventListener("click", () => goDeck(-1));
       $r("deckNext").addEventListener("click", () => goDeck(1));
@@ -1700,6 +1700,7 @@ async function boot() {
         }
       });
       $r("deckDl").addEventListener("click", downloadDeck);
+      $r("deckShare").addEventListener("click", shareDeck);
       document.addEventListener("keydown", (e) => {
         if (!document.body.classList.contains("presenting")) return;
         if (e.key === "ArrowRight" || e.key === " ") {
@@ -1751,7 +1752,7 @@ async function boot() {
     if (ov) ov.hidden = true;
     $r("rpPresentBtn") && $r("rpPresentBtn").focus();
   }
-  async function downloadDeck() {
+  function deckFile() {
     const title = (deckMeta.name || "Event recap") + " | Tequila Rimari";
     const doc =
       '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' +
@@ -1761,11 +1762,25 @@ async function boot() {
       "html,body{margin:0;background:#E8E8ED}body{padding:24px 0;display:flex;flex-direction:column;align-items:center;gap:24px}.dk-slide{box-shadow:0 20px 50px -30px rgba(0,0,0,.4);border-radius:12px}@page{size:1280px 720px;margin:0}@media print{html,body{background:#fff}body{padding:0;gap:0;display:block}.dk-slide{box-shadow:none;border-radius:0;page-break-after:always;break-after:page;-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body>" +
       deckSlides.join("") +
       "</body></html>";
+    return new File([doc], "rimari_" + slug(deckMeta.name) + "_recap.html", { type: "text/html" });
+  }
+  async function shareDeck() {
+    const file = deckFile();
+    if (navigator.share && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: (deckMeta.name || "Event") + " — Rimari recap" });
+      } catch (error) {
+        if (error.name !== "AbortError") toast("Sharing was unavailable. Use Download slides or save a PDF.");
+      }
+      return;
+    }
+    await downloadDeck();
+    toast("Attach the downloaded slides to your message, or use Print or save PDF.");
+  }
+  async function downloadDeck() {
+    const file = deckFile();
     try {
-      await CAN_DL.save({
-        filename: "rimari_" + slug(deckMeta.name) + "_recap.html",
-        data: new Blob([doc], { type: "text/html" }),
-      });
+      await CAN_DL.save({ filename: file.name, data: file });
     } catch (e) {
       if (e && e.code !== "dismissed" && e.code !== "declined")
         toast("Slides didn't download");

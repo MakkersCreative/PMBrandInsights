@@ -1,0 +1,15 @@
+{
+  "id": "/admin/",
+  "name": "Rimari Insights",
+  "short_name": "Rimari Insights",
+  "description": "Tequila Rimari tasting results and presentations",
+  "start_url": "/admin/",
+  "scope": "/admin/",
+  "display": "standalone",
+  "background_color": "#131313",
+  "theme_color": "#00666B",
+  "icons": [
+    {"src": "/icons/rimari-insights-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "/icons/rimari-insights-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}

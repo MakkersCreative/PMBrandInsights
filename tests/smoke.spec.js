@@ -88,6 +88,17 @@ test("admin login, dashboard, event card, downloads, and logout", async ({
   const slides = page.waitForEvent("download");
   await page.locator("#deckDl").click();
   expect((await slides).suggestedFilename()).toMatch(/\.html$/);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "canShare", { configurable: true, value: () => true });
+    Object.defineProperty(navigator, "share", { configurable: true, value: async ({files}) => { window.sharedDeck = {name: files[0].name, text: await files[0].text()}; } });
+  });
+  await page.locator("#deckShare").click();
+  await expect.poll(() => page.evaluate(() => window.sharedDeck?.name)).toMatch(/_recap\.html$/);
+  expect(await page.evaluate(() => window.sharedDeck.text)).toContain("<!doctype html>");
+  await page.evaluate(() => Object.defineProperty(navigator, "canShare", { configurable: true, value: () => false }));
+  const sharedDownload = page.waitForEvent("download");
+  await page.locator("#deckShare").click();
+  expect((await sharedDownload).suggestedFilename()).toMatch(/_recap\.html$/);
   await page.goto("/admin/card");
   await expect(page.locator(".tent")).toBeVisible();
   expect(await page.locator("#qr").evaluate((c) => c.width)).toBeGreaterThan(
