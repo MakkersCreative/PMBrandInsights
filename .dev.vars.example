@@ -2,3 +2,6 @@ ADMIN_PASSWORD=replace-with-a-long-unique-password
 SESSION_SECRET=replace-with-at-least-32-random-characters
 
 VIEWER_PASSWORD=replace-with-a-different-viewer-password
+
+# Set to enable the private survey gate; leave empty for public tasting events.
+SURVEY_PASSWORD=

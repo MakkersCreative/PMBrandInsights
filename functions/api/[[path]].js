@@ -1,3 +1,4 @@
+import { SURVEY_COOKIE, SURVEY_MAX_AGE, issueSurveyToken, hasSurveyAccess } from '../../server/survey-access.js';
 const BRAND = "rimari";
 const BASE = "https://rimaritequila.proofandmarket.com";
 const COOKIE = "rimari_session";
@@ -264,6 +265,22 @@ export async function onRequest({ request, env, waitUntil }) {
       if (request.headers.get("Sec-Fetch-Site") === "cross-site")
         fail(403, "Origin not allowed");
     }
+    if (path === "/api/survey/session" && method === "GET") {
+      if (!(await hasSurveyAccess(request,env))) fail(401,"Survey password required");
+      return json({unlocked:true,protected:!!env.SURVEY_PASSWORD});
+    }
+    if (path === "/api/survey/login" && method === "POST") {
+      if (!env.SURVEY_PASSWORD) return json({ok:true});
+      await limit(request,env,"survey-login-failed",10,false);
+      const b=await input(request), password=str(b.password,512,true);
+      if (!(await equal(password,env.SURVEY_PASSWORD))) {
+        await limit(request,env,"survey-login-failed",10);
+        fail(401,"Invalid survey password");
+      }
+      return json({ok:true},200,{"Set-Cookie":`${SURVEY_COOKIE}=${await issueSurveyToken(env)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SURVEY_MAX_AGE}`});
+    }
+    // Defense in depth if this API is invoked without the Pages middleware.
+    if (!path.startsWith('/api/admin/') && !(await hasSurveyAccess(request,env))) fail(401,"Survey password required");
     if (path === "/api/config" && method === "GET")
       return json(publicEvent(await current(env)));
     const match = path.match(/^\/api\/events\/([^/]+)$/);

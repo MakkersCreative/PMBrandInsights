@@ -131,3 +131,7 @@ The production secrets are never used by the tests. Do not reuse the test values
 - `public/_headers`: static page security headers; API responses add their own headers.
 
 The admin shell is a public static page with a login screen. All private data and all admin writes require a verified server session. Response edit tokens are stored hashed in D1 and are never included in admin exports. Guest credentials and unsent writes are kept in sessionStorage in the current browser tab. Closing that tab can discard writes that have not reached the server; the thank you screen remains available during network failures as requested.
+
+## Temporarily protect the public survey
+
+Set encrypted `SURVEY_PASSWORD` in Cloudflare Pages production secrets and redeploy. The survey page, event configuration API, and response creation and updates require a separate survey session. Dashboard credentials stay independent. Unlocking sets an eight-hour HttpOnly, Secure, SameSite cookie. Changing the survey password invalidates existing survey sessions. Remove the secret and redeploy to reopen the public survey. Existing responses remain in D1. This gate controls use of the live survey; previously saved content cannot be revoked.

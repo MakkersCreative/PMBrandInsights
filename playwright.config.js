@@ -10,11 +10,12 @@ export default defineConfig({
   },
   webServer: {
     command: `npm run db:migrate:local -- --persist-to ${stateDir} && npm run build && wrangler pages dev dist --port 8799 --persist-to ${stateDir}`,
-    url: "http://localhost:8799/api/config",
+    url: "http://localhost:8799/api/survey/session",
     reuseExistingServer: false,
     timeout: 120000,
     env: {
       CLOUDFLARE_INCLUDE_PROCESS_ENV: "true",
+      SURVEY_PASSWORD: process.env.SURVEY_PASSWORD || "",
       ADMIN_PASSWORD: process.env.ADMIN_PASSWORD || "local-smoke-test-password",
       VIEWER_PASSWORD: process.env.VIEWER_PASSWORD || "local-viewer-test-password",
       SESSION_SECRET:
