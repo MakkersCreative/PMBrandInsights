@@ -92,5 +92,5 @@ export function salesDashboard({report,body,canManage,qr,surveyLink,presentEvent
   presentEvent([slide]);
  }
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&mode==='sales')load();});
- return{update(e,list){const changed=event?.id!==e.id;event=e;feedback=list;if(changed){data=null;++generation;}updateVisibility();if(mode==='sales' && !panel.contains(document.activeElement))load();},chooseQR};
+ return{update(e,list){const changed=event?.id!==e.id;event=e;feedback=list;if(changed){data=null;++generation;}updateVisibility();if(mode==='sales' && !document.activeElement?.closest('.sales-prices'))load();},chooseQR};
 }
