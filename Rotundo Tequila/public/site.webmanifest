@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "Rotundo Tequila Survey",
+  "short_name": "Rotundo Survey",
+  "description": "Share your Rotundo tasting experience.",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#131313",
+  "theme_color": "#00666B",
+  "icons": [
+    {
+      "src": "/icons/rotundo-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
