@@ -44,6 +44,9 @@ function subscribe(path, callback, error) {
       else if (path === "events") {
         const rows = await api("/api/admin/events");
         s = { docs: rows.map(snapshot), metadata: { fromCache: false } };
+      } else if (path === "stock_requests") {
+        const rows = await api("/api/admin/stock-requests");
+        s = { docs:rows.map(snapshot), metadata:{fromCache:false} };
       } else {
         let rows = [],
           cursor = "";

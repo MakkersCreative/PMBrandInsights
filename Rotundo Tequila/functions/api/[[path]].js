@@ -312,6 +312,12 @@ export async function onRequest({ request, env, waitUntil }) {
           "Set-Cookie": `${COOKIE}=; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=0`,
         });
       if (role !== "admin" && !["GET", "HEAD"].includes(method)) fail(403, "View-only access");
+      if (path === "/api/admin/stock-requests" && method === "GET") {
+        const event = url.searchParams.get("event");
+        if (event) id(event);
+        const result = await env.DB.prepare("SELECT id,event_id,category,business_name,city,created_at FROM stock_requests WHERE brand_id=?" + (event ? " AND event_id=?" : "") + " ORDER BY created_at DESC LIMIT 1000").bind(...(event ? [BRAND,event] : [BRAND])).all();
+        return json(result.results);
+      }
       if (path === "/api/admin/events" && method === "GET") {
         const r = await env.DB.prepare(
           "SELECT * FROM events WHERE brand_id=? ORDER BY created_at DESC LIMIT 1000",
@@ -395,6 +401,19 @@ export async function onRequest({ request, env, waitUntil }) {
         });
       }
       fail(404, "Not found");
+    }
+    if (path === "/api/stock-requests" && method === "POST") {
+      await limit(request,env,"stock-request",60);
+      const b=await input(request);
+      if (b.website) fail(400,"Unable to submit");
+      const category=str(b.category,30,true), business=str(b.business_name,120,true), city=str(b.city,80,true), event=id(b.event_id), key=id(b.submission_key);
+      if (!["bar","restaurant","liquor_store"].includes(category)) fail(400,"Choose a business type");
+      if (!(await env.DB.prepare("SELECT id FROM events WHERE brand_id=? AND id=?").bind(BRAND,event).first())) fail(404,"Event not found");
+      const requestId=(await sign(env,"stock:"+BRAND+":"+key)).slice(0,32);
+      await env.DB.prepare("INSERT OR IGNORE INTO stock_requests(id,brand_id,event_id,category,business_name,city,created_at) VALUES(?,?,?,?,?,?,?)").bind(requestId,BRAND,event,category,business,city,new Date().toISOString()).run();
+      const saved=await env.DB.prepare("SELECT event_id,category,business_name,city FROM stock_requests WHERE brand_id=? AND id=?").bind(BRAND,requestId).first();
+      if (!saved || saved.event_id!==event || saved.category!==category || saved.business_name!==business || saved.city!==city) fail(409,"Request already submitted with different details");
+      return json({ok:true,id:requestId},201);
     }
     if (path === "/api/responses" && method === "POST") {
       await limit(request, env, "create", 60);

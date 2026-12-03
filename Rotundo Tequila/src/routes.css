@@ -264,3 +264,25 @@ html:has(body[data-route="admin"]) { overscroll-behavior-y:contain; }
   padding: 0;
   display: inline-flex;
 }
+
+.request-rotundo { text-align:center;background:var(--surface);border-radius:20px;padding:20px;margin:20px 0; }
+.request-rotundo h3 { font-size:23px;letter-spacing:-.03em;margin:0 0 6px; }
+.request-rotundo p { color:var(--muted);font-size:15px;margin:0 0 16px; }
+.request-rotundo .btn { min-height:52px; }
+.request-types { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;border:0;padding:0;margin:16px 0; }
+.request-types legend { width:100%;text-align:center;padding:0;margin-bottom:12px;font-size:16px;font-weight:600; }
+.request-types button { min-width:0;min-height:60px;border:1px solid var(--sep);border-radius:14px;background:var(--fill);color:var(--ink);font:600 14px var(--ui);padding:12px 4px;cursor:pointer; }
+.request-types button[aria-pressed="true"] { background:var(--teal);color:var(--on-teal);border-color:var(--teal); }
+.request-rotundo h4 { font-size:17px;margin:20px 0 12px; }
+.request-rotundo label { display:block;font-size:14px;margin:12px 0 6px; }
+.request-rotundo input:not(.honeypot) { width:100%;min-width:0;min-height:52px;border:1px solid var(--sep);border-radius:12px;background:var(--fill);color:var(--ink);padding:14px;font:16px var(--ui);text-align:center; }
+.request-rotundo #requestRotundoSubmit { margin-top:18px; }
+.request-rotundo button:focus-visible,.request-rotundo input:focus-visible { outline:3px solid var(--aqua);outline-offset:2px; }
+.request-rotundo button:disabled { opacity:.6;cursor:wait; }
+.request-rotundo #requestRotundoStatus { margin-top:16px;margin-bottom:0; }
+.stock-request-list { list-style:none;margin:0;padding:0; }
+.stock-request-list li { display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;border-top:1px solid var(--sep); }
+.stock-request-list li>div { min-width:0;overflow-wrap:anywhere; }
+.stock-request-list strong,.stock-request-list li>div>span { display:block; }
+.stock-request-list li>div>span { color:var(--muted);font-size:14px;margin-top:3px; }
+
