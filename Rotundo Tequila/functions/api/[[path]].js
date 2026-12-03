@@ -277,6 +277,7 @@ export async function onRequest({ request, env, waitUntil }) {
       if (!event) fail(404, "Event not found");
       return json(publicEvent(event));
     }
+    if (path.startsWith("/api/staff/")) return await staffSales(request,env,url,path,method);
     if (path === "/api/admin/login" && method === "POST") {
       await limit(request, env, "login-failed", 10, false);
       const b = await input(request);
@@ -313,6 +314,7 @@ export async function onRequest({ request, env, waitUntil }) {
           "Set-Cookie": `${COOKIE}=; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=0`,
         });
       if (role !== "admin" && !["GET", "HEAD"].includes(method)) fail(403, "View-only access");
+      if (path.startsWith("/api/admin/sales")) return await adminSales(request,env,url,path,method);
       if (path === "/api/admin/stock-requests" && method === "GET") {
         const event = url.searchParams.get("event");
         if (event) id(event);
@@ -539,4 +541,60 @@ export async function onRequest({ request, env, waitUntil }) {
       e.retryAfter ? { "Retry-After": String(e.retryAfter) } : {},
     );
   }
+}
+
+async function salesEvent(env,event) {
+ const e=await env.DB.prepare("SELECT * FROM events WHERE brand_id=? AND id=?").bind(BRAND,id(event)).first();
+ if(!e) fail(404,"Event not found"); return e;
+}
+async function accessVersion(env,event) {
+ await env.DB.prepare("INSERT OR IGNORE INTO sales_access(brand_id,event_id) VALUES(?,?)").bind(BRAND,event).run();
+ return (await env.DB.prepare("SELECT version FROM sales_access WHERE brand_id=? AND event_id=?").bind(BRAND,event).first()).version;
+}
+async function adminSales(request,env,url,path,method) {
+ const event=id(url.searchParams.get("event")); await salesEvent(env,event);
+ if(path==="/api/admin/sales/access" && method==="POST") {
+  const b=await input(request);
+  if(b.reset) await env.DB.prepare("UPDATE sales_access SET version=version+1 WHERE brand_id=? AND event_id=?").bind(BRAND,event).run();
+  const version=await accessVersion(env,event), expiry=Date.now()+7*86400000;
+  const payload=event+":"+version+":"+expiry;
+  return json({token:payload+":"+await sign(env,"staff:"+payload),expires_at:new Date(expiry).toISOString()});
+ }
+ if(path==="/api/admin/sales/prices" && method==="PUT") {
+  const b=await input(request),v=["cocktail","blanco","reposado"].map(k=>{const x=b[k];if(x!==null && (!Number.isInteger(x)||x<0||x>1000000))fail(400,"Invalid price");return x;});
+  await env.DB.prepare("INSERT INTO sales_prices VALUES(?,?,?,?,?) ON CONFLICT(brand_id,event_id) DO UPDATE SET cocktail=excluded.cocktail,blanco=excluded.blanco,reposado=excluded.reposado").bind(BRAND,event,...v).run();
+  return json({ok:true});
+ }
+ if(path==="/api/admin/sales" && method==="GET") {
+  const rows=await env.DB.prepare("SELECT id,product,quantity,tasted,unit_cents,created_at,voided_at FROM event_sales WHERE brand_id=? AND event_id=? ORDER BY created_at DESC").bind(BRAND,event).all();
+  const prices=await env.DB.prepare("SELECT cocktail,blanco,reposado FROM sales_prices WHERE brand_id=? AND event_id=?").bind(BRAND,event).first();
+  return json({rows:rows.results,prices:prices||{cocktail:null,blanco:null,reposado:null}});
+ }
+ fail(404,"Not found");
+}
+async function staffSales(request,env,url,path,method) {
+ const token=request.headers.get("X-Staff-Token")||"";
+ if(token.length>300)fail(403,"Invalid staff link");
+ const [event,ver,exp,sig]=token.split(":");
+ if(!event||!/^\d+$/.test(ver||"")||!/^\d+$/.test(exp||"")||Number(exp)<Date.now()||Number(exp)>Date.now()+8*86400000||!sig)fail(403,"Staff link expired. Ask the event manager for a new QR code.");
+ if(!await equal(sig,await sign(env,"staff:"+event+":"+ver+":"+exp)))fail(403,"Invalid staff link");
+ const e=await salesEvent(env,event);
+ if(Number(ver)!==await accessVersion(env,event))fail(403,"This staff link was reset. Ask for the new QR code.");
+ if(path==="/api/staff/event" && method==="GET")return json(publicEvent(e));
+ if(path==="/api/staff/sales" && method==="POST") {
+  await limit(request,env,"staff-sales",1200);
+  const b=await input(request),saleId=id(b.id), product=b.product,quantity=b.quantity;
+  if(!["cocktail","blanco","reposado"].includes(product)||!Number.isInteger(quantity)||quantity<1||quantity>99||typeof b.tasted!=="boolean")fail(400,"Invalid sale");
+  const prices=await env.DB.prepare("SELECT cocktail,blanco,reposado FROM sales_prices WHERE brand_id=? AND event_id=?").bind(BRAND,event).first();
+  await env.DB.prepare("INSERT OR IGNORE INTO event_sales VALUES(?,?,?,?,?,?,?,?,NULL,?)").bind(saleId,BRAND,event,product,quantity,b.tasted?1:0,prices?.[product]??null,new Date().toISOString(),Number(ver)).run();
+  const saved=await env.DB.prepare("SELECT * FROM event_sales WHERE id=?").bind(saleId).first();
+  if(saved.brand_id!==BRAND||saved.event_id!==event||saved.product!==product||saved.quantity!==quantity||saved.tasted!==(b.tasted?1:0))fail(409,"Sale identifier already used");
+  return json({ok:true,id:saleId},201);
+ }
+ if(path==="/api/staff/undo" && method==="POST") {
+  const b=await input(request);
+  await env.DB.prepare("UPDATE event_sales SET voided_at=coalesce(voided_at,?) WHERE id=? AND brand_id=? AND event_id=? AND access_version=? AND created_at>=?").bind(new Date().toISOString(),id(b.id),BRAND,event,Number(ver),new Date(Date.now()-120000).toISOString()).run();
+  return json({ok:true});
+ }
+ fail(404,"Not found");
 }

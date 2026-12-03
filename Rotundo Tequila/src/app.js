@@ -1,9 +1,11 @@
+import {staffCounter, salesDashboard} from './sales.js';
 import brand from "./brands/rotundo.json";
 const QUESTIONS = brand.questions;
 import { qrcode } from "./qr.js";
 import { database, api, queueGuest, downloads } from "./db.js";
 import "./prototype.css";
 import "./routes.css";
+import "./sales.css";
 const theme = document.createElement("style");
 theme.textContent = brand.themeCSS;
 document.head.append(theme);
@@ -42,7 +44,7 @@ async function start() {
     await boot(session);
   }
 }
-start();
+if(new URLSearchParams(location.search).has("staff")) staffCounter(new URLSearchParams(location.search).get("staff")); else start();
 async function boot(session) {
   const CAN_MANAGE = session?.role === "admin";
   const stash = document.createElement("div");
@@ -1074,6 +1076,7 @@ async function boot(session) {
   }
 
   /* Main render */
+  let salesUI = null;
   function renderReport() {
     if ($r("report").hidden) return;
     const body = $r("rpBody");
@@ -1162,6 +1165,12 @@ async function boot(session) {
           venue: evRec.venue || (isCurrent ? TRACK.eventVenue : ""),
         };
     LAST_META = evMeta;
+    if(route === "admin" && !rpSample) {
+      salesUI ||= salesDashboard({report:$r("report"),body,canManage:CAN_MANAGE,qr:paintQR,surveyLink:eventLink,presentEvent:openDeck});
+      salesUI.update(evMeta,list);
+      const shareNav=host.querySelector('.admin-nav a[href="/admin/card"]');
+      if(shareNav){shareNav.textContent='Create QR Code';shareNav.onclick=e=>{e.preventDefault();salesUI.chooseQR();};}
+    }
     $r("rpTitle").textContent = evMeta.name;
     const metaBits = [fmtDate(evMeta.date), evMeta.venue].filter(Boolean);
     $r("rpMeta").textContent = metaBits.length
@@ -1840,15 +1849,17 @@ async function boot(session) {
     deckSlides = [],
     deckMeta = null,
     deckSample = false;
-  function openDeck() {
+  function openDeck(extraSlides = []) {
+    if (!Array.isArray(extraSlides)) extraSlides = [];
     const list = currentList();
-    if (!list.length) {
+    if (!list.length && !extraSlides.length) {
       toast("No guests yet to present");
       return;
     }
     deckMeta = LAST_META || { name: "Tasting results" };
     deckSample = rpSample;
-    deckSlides = deckHTML(list, deckMeta, deckSample);
+    deckSlides = [...(list.length ? deckHTML(list, deckMeta, deckSample) : []),...extraSlides];
+    deckSlides=deckSlides.map((slide,i)=>slide.replace(/<span>\d+ of 2<\/span>/,`<span>${i+1} of ${deckSlides.length}</span>`));
     deckIdx = 0;
     let ov = $r("deck");
     if (!ov) {
@@ -2043,7 +2054,7 @@ async function boot(session) {
     cv.setAttribute("role", "img");
     pic.append(cv);
     const right = el("div", "qrinfo");
-    right.append(el("h3", null, "Event QR Code"));
+    right.append(el("h3", null, "Customer Survey QR Code"));
     right.append(
       el(
         "p",
@@ -2059,29 +2070,14 @@ async function boot(session) {
     const card = el("button", "btn send", "Create QR Code");
     card.type = "button";
     card.addEventListener("click", () => {
-      window.open(
-        "/admin/card?e=" + encodeURIComponent(ev.id),
-        "_blank",
-        "noopener",
-      );
+      if(salesUI) salesUI.chooseQR();
     });
     row.append(card);
     if (CAN_DL) {
       const dl = el("button", "btn ghost", "Save image");
       dl.type = "button";
       dl.addEventListener("click", () => {
-        const big = paintQR(document.createElement("canvas"), link, 24, 4);
-        big.toBlob(async (b) => {
-          try {
-            await CAN_DL.save({
-              filename: "rotundo_qr_" + slug(ev.name) + ".png",
-              data: b,
-            });
-          } catch (e) {
-            if (e && e.code !== "dismissed" && e.code !== "declined")
-              toast("Image didn't save");
-          }
-        }, "image/png");
+        salesUI?.chooseQR();
       });
       row.append(dl);
     }
