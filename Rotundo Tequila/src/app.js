@@ -1671,7 +1671,7 @@ async function boot(session) {
 .dk-card{background:#F5F5F7;border-radius:22px;padding:24px 26px;display:flex;flex-direction:column}
 .dk-card .k{font-size:14px;font-weight:500;color:#6E6E73}
 .dk-card .h{font-size:30px;font-weight:700;letter-spacing:-.025em;line-height:1.1;margin:6px 0 16px}
-.dk-card .h em{font-style:normal;color:#00848E}
+.dk-card .h em{font-style:normal;color:#FFFFFF;background:#00656A;border-radius:6px}
 .dk-bars{display:flex;flex-direction:column;gap:11px;margin-top:auto}
 .dk-bar{display:grid;grid-template-columns:150px 1fr 74px;gap:14px;align-items:center;font-size:16px}
 .dk-bar .t{display:block;height:12px;background:#E5E5EA;border-radius:6px;overflow:hidden}
@@ -1683,7 +1683,7 @@ async function boot(session) {
 .dk-in{background:#F5F5F7;border-radius:22px;padding:18px 24px}
 .dk-in .k{font-size:14px;font-weight:500;color:#6E6E73}
 .dk-in .h{font-size:27px;font-weight:700;letter-spacing:-.022em;line-height:1.12;margin-top:6px}
-.dk-in .h em{font-style:normal;color:#00848E}
+.dk-in .h em{font-style:normal;color:#FFFFFF;background:#00656A;border-radius:6px}
 .dk-in .s{font-size:15px;color:#6E6E73;margin-top:6px}
 .dk-next{margin-top:14px;background:#0B0B0C;color:#F5F5F7;border-radius:22px;padding:24px 28px;flex:1;min-height:0}
 .dk-next .k{font-size:14px;font-weight:600;color:#DFA161}
