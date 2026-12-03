@@ -3,6 +3,7 @@ const BASE = "https://rotundotequila.proofandmarket.com";
 const COOKIE = "rotundo_session";
 const encoder = new TextEncoder();
 const allowedAnswers = {
+  local_interest: ["Bar", "Restaurant", "Liquor store", "No preference / Skip"],
   favorite_cocktail: [
     "Margarita",
     "Paloma",
@@ -249,7 +250,7 @@ function row(r) {
     completed: !!r.completed,
     startedAt: r.started_at,
     completedAt: r.finished_at,
-    step: r.completed ? 6 : Object.keys(JSON.parse(r.answers)).length + 1,
+    step: r.completed ? 7 : Object.keys(JSON.parse(r.answers)).length + 1,
   };
 }
 export async function onRequest({ request, env, waitUntil }) {
@@ -436,7 +437,7 @@ export async function onRequest({ request, env, waitUntil }) {
         32,
       );
       const token = await sign(env, "edit:" + BRAND + ":" + key);
-      if (b.completed && Object.keys(m.answers || {}).length !== 5)
+      if (b.completed && !Object.keys(allowedAnswers).filter(key => key !== "local_interest").every(key => (m.answers || {})[key]))
         fail(400, "All answers required");
       const now = new Date().toISOString();
       const inserted = await env.DB.prepare(
@@ -488,7 +489,7 @@ export async function onRequest({ request, env, waitUntil }) {
       const fields = contact(b),
         m = maps(b),
         answers = { ...JSON.parse(old.answers), ...m.answers };
-      if (b.completed && Object.keys(answers).length !== 5)
+      if (b.completed && !Object.keys(allowedAnswers).filter(key => key !== "local_interest").every(key => answers[key]))
         fail(400, "All answers required");
       const updates = [],
         values = [];

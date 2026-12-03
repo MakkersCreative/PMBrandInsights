@@ -8,7 +8,7 @@ test.afterEach(async ({ page }) => {
   expect(page.__errors).toEqual([]);
 });
 const password = process.env.ADMIN_PASSWORD;
-test("guest completes five questions and D1 contains the response", async ({
+test("guest completes six questions and D1 contains the response", async ({
   page,
   request,
 }) => {
@@ -29,8 +29,9 @@ test("guest completes five questions and D1 contains the response", async ({
   await expect(page.locator("#survey")).toBeVisible();
   await page.locator(".opt").first().click();
   await page.screenshot({ path: "screenshots/guest-question.png" });
-  for (let i = 0; i < 5; i++) {
-    if (i > 0) await page.locator(".opt").first().click();
+  for (let i = 0; i < 6; i++) {
+    if (i === 5) await page.getByRole("button",{name:"No preference / Skip",exact:true}).click();
+    else if (i > 0) await page.locator(".opt").first().click();
     await page.locator("#next").click();
   }
   await expect(page.locator("#done")).toBeVisible();
@@ -68,7 +69,7 @@ test("guest completes five questions and D1 contains the response", async ({
     await request.get("/api/admin/responses?event=rotundo_first")
   ).json();
   const row = rows.rows.find((x) => x.email === email);
-  expect(Object.keys(row.answers)).toHaveLength(5);
+  expect(Object.keys(row.answers)).toHaveLength(6);
   expect(row.edit_token).toBeUndefined();
   expect(guestRequests.length).toBeLessThanOrEqual(10);
   const denied = await request.patch("/api/responses/" + row.rid, {
@@ -294,7 +295,7 @@ test("retry recovers a saved POST whose acknowledgement was lost", async ({
   await page.locator("#email").fill(email);
   await page.getByRole("button", { name: "Submit", exact: true }).click();
   await expect(page.locator("#survey")).toBeVisible();
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     await page.locator(".opt").first().click();
     await page.locator("#next").click();
   }
