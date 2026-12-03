@@ -1,0 +1,4 @@
+import {chromium} from '@playwright/test';
+import fs from 'node:fs';
+const browser=await chromium.launch({channel:'chrome'});
+try{for(const stem of ['rotundo','rotundo-insights']){const svg=fs.readFileSync(`public/icons/${stem}-icon.svg`,'utf8');for(const size of [32,180,192,512]){const page=await browser.newPage({viewport:{width:size,height:size},deviceScaleFactor:1});await page.setContent(`<style>html,body{margin:0;padding:0;width:100%;height:100%;background:transparent}svg{display:block;width:100%;height:100%}</style>${svg}`);await page.locator('svg image').evaluate(async el=>{await new Promise(resolve=>{const i=new Image();i.onload=resolve;i.onerror=resolve;i.src=el.getAttribute('href')})});await page.screenshot({path:`public/icons/${stem}-${size}.png`,omitBackground:true});await page.close();}}}finally{await browser.close();}
