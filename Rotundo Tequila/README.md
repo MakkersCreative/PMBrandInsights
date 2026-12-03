@@ -51,3 +51,9 @@ npm run build
 For Cloudflare Pages Git integration, select this repository and set the root directory to `Rotundo Tequila`, build command to `npm run build`, and output directory to `dist`. Use the existing `rotundo-survey` Pages project and existing D1 binding; do not create a second database. The dashboard secrets are already configured in Cloudflare. No passwords or session secrets are included in this folder.
 
 The root application remains the separate Rimari survey. GitHub stores source; the Rotundo survey is served from its Cloudflare URL, not from a GitHub Pages subfolder.
+
+## Event sales
+
+The dashboard has Customer Feedback and Event Sales views sharing the event selector. Staff access is created inside Create QR Code; customer codes remain survey-only. Staff links expire after seven days and can be invalidated with Reset staff access. They allow recording sales and undoing recent entries, but cannot read dashboard results or change settings.
+
+Apply migration `0003_event_sales.sql` before deployment. Sales record product, quantity, tasting participation, time, and the optional unit price at purchase. Retries use a persistent idempotency key; undone entries remain in exports as voided records and are excluded from totals. Prices apply prospectively. Tasting-linked units are a subset of sales, not additional purchases or proof of causal lift. Export includes every recorded sale for the selected event, including voids. Present / Share Event adds a sales slide to the existing feedback presentation (or a sales-only slide when there are no survey responses).

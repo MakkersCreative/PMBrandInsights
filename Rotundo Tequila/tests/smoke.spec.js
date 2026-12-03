@@ -124,12 +124,12 @@ test("admin login, dashboard, event card, downloads, and logout", async ({
 
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.screenshot({ path: "screenshots/dashboard.png", fullPage: true });
-  const qrDownload = page.waitForEvent("download");
-  await page.getByRole("button", {name:"Save image", exact:true}).click();
-  expect((await qrDownload).suggestedFilename()).toMatch(/\.png$/);
-  const cardPage = page.waitForEvent("popup");
   await page.getByRole("button", {name:"Create QR Code", exact:true}).click();
-  const openedCard = await cardPage;
+  await page.getByRole('button',{name:'Customer Survey · For guests'}).click();
+  await expect(page.locator('dialog canvas')).toBeVisible();
+  await page.getByRole('button',{name:'Close',exact:true}).click();
+  const openedCard = await page.context().newPage();
+  await openedCard.goto('/admin/card?e=rotundo_first');
   await expect(openedCard.locator(".tent")).toBeVisible();
   expect(openedCard.url()).toContain("e=rotundo_first");
   await expect(openedCard.getByRole('button',{name:'Share QR Code',exact:true})).toBeEnabled();
