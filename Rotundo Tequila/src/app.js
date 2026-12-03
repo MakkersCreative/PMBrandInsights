@@ -519,6 +519,41 @@ async function boot(session) {
   }
   readEventFromLink();
   /* Draw a real, scannable QR Code onto a canvas */
+  const REQUEST_LABELS={bar:"Bar",restaurant:"Restaurant",liquor_store:"Liquor store"};
+  let stockRequests=[], stockRequestsError=false;
+  if (route === "guest") {
+    let category="", signature="", requestKey="", busy=false;
+    $("requestRotundoOpen").addEventListener("click",()=>{
+      $("requestRotundoPanel").hidden=false;
+      $("requestRotundoOpen").hidden=true;
+      $("requestRotundoOpen").setAttribute("aria-expanded","true");
+      document.querySelector('[data-request-type]').focus({preventScroll:true});
+    });
+    document.querySelectorAll('[data-request-type]').forEach(button=>button.addEventListener("click",()=>{
+      if(busy)return;
+      category=button.dataset.requestType;
+      document.querySelectorAll('[data-request-type]').forEach(other=>other.setAttribute("aria-pressed",String(other===button)));
+      $("requestRotundoFields").hidden=false;
+      $("requestBusiness").focus();
+    }));
+    $("requestRotundoForm").addEventListener("submit",async event=>{
+      event.preventDefault();if(busy)return;
+      const business=$("requestBusiness").value.trim(), city=$("requestCity").value.trim(), status=$("requestRotundoStatus");
+      if(!category||!business||!city){status.textContent="Please provide business name and city.";return;}
+      busy=true;$("requestRotundoSubmit").disabled=true;$("requestRotundoSubmit").textContent="Sending…";status.textContent="";
+      try {
+        const eventId=TRACK.eventId!=="unassigned"?TRACK.eventId:(await api("/api/config")).id;
+        const nextSignature=JSON.stringify([eventId,category,business,city]);
+        if(signature!==nextSignature){signature=nextSignature;requestKey=crypto.randomUUID().replaceAll("-","");}
+        await api("/api/stock-requests",{method:"POST",body:{event_id:eventId,category,business_name:business,city,submission_key:requestKey,website:$("requestWebsite").value}});
+        $("requestRotundoForm").hidden=true;
+        status.textContent="Thanks! We’ll share your request with Rotundo.";
+        status.focus({preventScroll:true});
+      } catch(error) {
+        status.textContent=error.status===401?"Please reload and unlock the survey to send your request.":"Couldn’t send your request. Please try again.";
+      } finally {busy=false;$("requestRotundoSubmit").disabled=false;$("requestRotundoSubmit").textContent="Send Request";}
+    });
+  }
   function paintQR(canvas, text, scale, margin) {
     const q = qrcode(0, "M");
     q.addData(text, "Byte");
@@ -992,6 +1027,25 @@ async function boot(session) {
     return c;
   }
 
+  function stockRequestCard(eventId) {
+    const c=card("Rotundo requests","Recent guest requests for sales follow-up.");
+    c.classList.add("stock-request-card");
+    if(stockRequestsError){c.append(el("p","empty","Requests couldn’t load. Tap Refresh to try again."));return c;}
+    const rows=stockRequests.filter(row=>row.event_id===eventId), grouped=new Map();
+    for(const row of rows){
+      const key=JSON.stringify([row.category,row.business_name.trim().toLowerCase(),row.city.trim().toLowerCase()]);
+      const entry=grouped.get(key)||{...row,count:0};entry.count++;grouped.set(key,entry);
+    }
+    if(!rows.length){c.append(el("p","empty","Guest requests for bars, restaurants, and liquor stores will appear here."));return c;}
+    const list=el("ul","stock-request-list");
+    for(const row of [...grouped.values()].sort((a,b)=>b.count-a.count)){
+      const item=el("li"), info=el("div");
+      info.append(el("strong",null,row.business_name),el("span",null,row.city+" · "+REQUEST_LABELS[row.category]));
+      item.append(info,el("span","tag",row.count+" "+(row.count===1?"request":"requests")));list.append(item);
+    }
+    c.append(list);return c;
+  }
+
   /* Main render */
   function renderReport() {
     if ($r("report").hidden) return;
@@ -1090,9 +1144,9 @@ async function boot(session) {
         : "";
 
     if (rpStatus === "loading" && !rpSample) {
-      body
-        .append(el("div", "notice"))
-        .append(el("p", null, "Loading results…"));
+      const loading = el("div", "notice");
+      loading.append(el("p", null, "Loading results…"));
+      body.append(loading);
       return;
     }
     if (rpStatus === "error" && !rpSample) {
@@ -1133,6 +1187,7 @@ async function boot(session) {
         b1.textContent = "Edit event";
         if (CAN_MANAGE) body.append(qrCard(evMeta));
       }
+      if (!rpSample) body.append(stockRequestCard(evMeta.id));
       return;
     }
 
@@ -1290,6 +1345,7 @@ async function boot(session) {
     });
     body.append(g3);
 
+    if (!rpSample) body.append(stockRequestCard(evMeta.id));
     // Guests + follow up
     if (CAN_MANAGE) body.append(followCard(list, evMeta), guestCard(list));
     if (!rpSample && evMeta.id && evMeta.id !== "unassigned")
@@ -2180,6 +2236,10 @@ async function boot(session) {
           renderReport();
         },
         () => {},
+      );
+      DB.collection("stock_requests").onSnapshot(
+        snapshot => { stockRequests=snapshot.docs.map(doc=>doc.data()); stockRequestsError=false; renderReport(); },
+        () => { stockRequestsError=true; renderReport(); },
       );
       DB.collection("responses").onSnapshot(
         (s) => {
