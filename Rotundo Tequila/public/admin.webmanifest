@@ -1,0 +1,18 @@
+{
+  "id": "/admin/",
+  "name": "Rotundo Insights",
+  "short_name": "Rotundo Insights",
+  "description": "Rotundo Tequila tasting results and presentations",
+  "start_url": "/admin/",
+  "scope": "/admin/",
+  "display": "standalone",
+  "background_color": "#131313",
+  "theme_color": "#00666B",
+  "icons": [
+    {
+      "src": "/icons/rotundo-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

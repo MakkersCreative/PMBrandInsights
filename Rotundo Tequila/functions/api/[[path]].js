@@ -1,0 +1,522 @@
+const BRAND = "rotundo";
+const BASE = "https://rotundotequila.proofandmarket.com";
+const COOKIE = "rotundo_session";
+const encoder = new TextEncoder();
+const allowedAnswers = {
+  favorite_cocktail: [
+    "Margarita",
+    "Paloma",
+    "Ranch Water",
+    "Tequila Sunrise",
+    "Tequila Soda",
+    "Old Fashioned",
+    "Neat or sipping",
+    "Other",
+  ],
+  favorite_expression: [
+    "Blanco",
+    "Reposado",
+    "Añejo",
+    "Extra Añejo",
+    "Cristalino",
+  ],
+  rotundo_favorite: ["Rotundo Blanco", "Rotundo Reposado", "Both equally"],
+  typical_price: [
+    "Under $30",
+    "$30 to $49",
+    "$50 to $79",
+    "$80 to $119",
+    "$120 or more",
+  ],
+  favorite_place: [
+    "Social events",
+    "Dinner tastings",
+    "In-store tastings",
+    "Cocktail-focused restaurants & bars",
+  ],
+};
+const clickKeys = [
+  "kenny18_site",
+  "directions",
+  "copy_address",
+  "rotundo_shop",
+  "dram_bundle",
+  "frootbat",
+  "instagram",
+  "facebook",
+  "website",
+];
+function fail(status, message) {
+  throw Object.assign(new Error(message), { status });
+}
+function json(data, status = 200, extra = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+      ...extra,
+    },
+  });
+}
+function str(v, max = 120, required = false) {
+  if (v === undefined && !required) return undefined;
+  if (typeof v !== "string") fail(400, "Expected text");
+  const t = v.trim();
+  if (t.length > max || (required && !t)) fail(400, "Invalid text length");
+  return t;
+}
+function id(v) {
+  const t = str(v, 80, true);
+  if (!/^[a-zA-Z0-9_]+$/.test(t)) fail(400, "Invalid identifier");
+  return t;
+}
+function object(v) {
+  if (!v || typeof v !== "object" || Array.isArray(v))
+    fail(400, "Expected object");
+  return v;
+}
+async function input(request) {
+  if (!request.headers.get("Content-Type")?.startsWith("application/json"))
+    fail(415, "JSON required");
+  if (Number(request.headers.get("Content-Length")) > 16384)
+    fail(413, "Request too large");
+  const reader = request.body?.getReader();
+  if (!reader) fail(400, "Body required");
+  let chunks = [],
+    length = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    length += value.length;
+    if (length > 16384) {
+      await reader.cancel();
+      fail(413, "Request too large");
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(length);
+  let offset = 0;
+  for (const c of chunks) {
+    all.set(c, offset);
+    offset += c.length;
+  }
+  try {
+    return object(JSON.parse(new TextDecoder().decode(all)));
+  } catch (e) {
+    if (e.status) throw e;
+    fail(400, "Invalid JSON");
+  }
+}
+const hex = (b) =>
+  Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join(
+    "",
+  );
+async function hash(v) {
+  return hex(await crypto.subtle.digest("SHA-256", encoder.encode(v)));
+}
+async function equal(a, b) {
+  const x = new Uint8Array(
+    await crypto.subtle.digest("SHA-256", encoder.encode(a)),
+  );
+  const y = new Uint8Array(
+    await crypto.subtle.digest("SHA-256", encoder.encode(b)),
+  );
+  let d = 0;
+  for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i];
+  return d === 0;
+}
+async function sign(env, value) {
+  if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32)
+    fail(503, "Session secret is not configured");
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(env.SESSION_SECRET),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  return hex(await crypto.subtle.sign("HMAC", key, encoder.encode(value)));
+}
+async function admin(request, env) {
+  const token = request.headers
+    .get("Cookie")
+    ?.split(";")
+    .map((s) => s.trim())
+    .find((s) => s.startsWith(COOKIE + "="))
+    ?.slice(COOKIE.length + 1);
+  if (!token || token.length > 300) return false;
+  const [payload, sig] = token.split(".");
+  if (!/^\d+:\d+:(admin|viewer):[a-f0-9]+$/.test(payload || "") || !sig) return false;
+  const [expiryText, issuedText, role] = payload.split(":");
+  const expiry = Number(expiryText), issued = Number(issuedText);
+  const password = role === "admin" ? env.ADMIN_PASSWORD : env.VIEWER_PASSWORD;
+  if (!password || expiry < Date.now() || issued > Date.now() + 60000 || expiry - issued > 30 * 86400000 || expiry <= issued) return false;
+  return await equal(sig, await sign(env, BRAND + ":" + payload + ":" + await hash(password))) ? role : false;
+}
+async function limit(request, env, bucket, max, increment = true) {
+  const ip = request.headers.get("CF-Connecting-IP") || "local";
+  const window = Math.floor(Date.now() / 3600000);
+  const key = await hash(ip + ":" + bucket + ":" + window);
+  let count;
+  if (increment) {
+    const result = await env.DB.prepare(
+      "INSERT INTO rate_limits(brand_id,key,count,expires_at) VALUES(?,?,1,?) ON CONFLICT(brand_id,key) DO UPDATE SET count=count+1 RETURNING count",
+    ).bind(BRAND, key, (window + 1) * 3600).first();
+    count = result.count;
+  } else {
+    const result = await env.DB.prepare("SELECT count FROM rate_limits WHERE brand_id=? AND key=?").bind(BRAND,key).first();
+    count = (result?.count || 0) + 1;
+  }
+  if (count > max) throw Object.assign(new Error("Too many requests. Try again later."), { status: 429, retryAfter: Math.max(1, Math.ceil((window + 1) * 3600 - Date.now() / 1000)) });
+}
+function publicEvent(e) {
+  return e
+    ? { id: e.id, name: e.name, date: e.date, venue: e.venue, url: e.url }
+    : null;
+}
+async function current(env) {
+  return env.DB.prepare(
+    "SELECT e.* FROM events e JOIN app_config c ON c.brand_id=e.brand_id AND c.value=e.id WHERE c.brand_id=? AND c.key='current_event'",
+  )
+    .bind(BRAND)
+    .first();
+}
+function contact(b, create = false) {
+  const result = {};
+  for (const k of ["name", "email", "phone", "venue", "other"]) {
+    if (b[k] !== undefined || (create && ["name", "email"].includes(k)))
+      result[k] = str(
+        b[k],
+        k === "other" ? 500 : k === "email" ? 254 : k === "phone" ? 40 : 120,
+        create && ["name", "email"].includes(k),
+      );
+  }
+  if (
+    result.email !== undefined &&
+    !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(result.email)
+  )
+    fail(400, "Invalid email");
+  if (result.name !== undefined && !result.name) fail(400, "Name required");
+  if (
+    result.phone &&
+    (!/^[+\d\s().-]+$/.test(result.phone) ||
+      result.phone.replace(/\D/g, "").length < 7 ||
+      result.phone.replace(/\D/g, "").length > 15)
+  )
+    fail(400, "Invalid phone");
+  return result;
+}
+function maps(b) {
+  const result = {};
+  if (b.answers !== undefined) {
+    object(b.answers);
+    result.answers = {};
+    for (const [k, v] of Object.entries(b.answers)) {
+      if (!allowedAnswers[k]?.includes(v)) fail(400, "Invalid answer");
+      result.answers[k] = v;
+    }
+  }
+  if (b.clicks !== undefined) {
+    object(b.clicks);
+    result.clicks = {};
+    for (const [k, v] of Object.entries(b.clicks)) {
+      if (!clickKeys.includes(k) || !Number.isInteger(v) || v < 0 || v > 10000)
+        fail(400, "Invalid click count");
+      result.clicks[k] = v;
+    }
+  }
+  if (b.completed !== undefined && typeof b.completed !== "boolean")
+    fail(400, "Invalid completion");
+  return result;
+}
+function row(r) {
+  return {
+    rid: r.rid,
+    name: r.name,
+    email: r.email,
+    phone: r.phone,
+    venue: r.venue,
+    event: r.event_id,
+    eventName: r.event_name || "",
+    eventDate: r.event_date || "",
+    eventVenue: r.event_venue || "",
+    answers: JSON.parse(r.answers),
+    other: r.other,
+    clicks: JSON.parse(r.clicks),
+    completed: !!r.completed,
+    startedAt: r.started_at,
+    completedAt: r.finished_at,
+    step: r.completed ? 6 : Object.keys(JSON.parse(r.answers)).length + 1,
+  };
+}
+export async function onRequest({ request, env, waitUntil }) {
+  try {
+    const url = new URL(request.url),
+      path = url.pathname.replace(/\/$/, ""),
+      method = request.method;
+    if (!env.DB) fail(503, "Database not configured");
+    if (!["GET", "HEAD"].includes(method)) {
+      const origin = request.headers.get("Origin");
+      if (origin && origin !== url.origin) fail(403, "Origin not allowed");
+      if (request.headers.get("Sec-Fetch-Site") === "cross-site")
+        fail(403, "Origin not allowed");
+    }
+    if (path === "/api/config" && method === "GET")
+      return json(publicEvent(await current(env)));
+    const match = path.match(/^\/api\/events\/([^/]+)$/);
+    if (match && method === "GET") {
+      const event = await env.DB.prepare(
+        "SELECT * FROM events WHERE brand_id=? AND id=?",
+      )
+        .bind(BRAND, id(match[1]))
+        .first();
+      if (!event) fail(404, "Event not found");
+      return json(publicEvent(event));
+    }
+    if (path === "/api/admin/login" && method === "POST") {
+      await limit(request, env, "login-failed", 10, false);
+      const b = await input(request);
+      const password = str(b.password, 512, true);
+      if (!env.ADMIN_PASSWORD) fail(503, "Admin password not configured");
+      const isAdmin = await equal(password, env.ADMIN_PASSWORD);
+      const isViewer = env.VIEWER_PASSWORD ? await equal(password, env.VIEWER_PASSWORD) : false;
+      if (!isAdmin && !isViewer) {
+        await limit(request, env, "login-failed", 10);
+        fail(401, "Invalid password");
+      }
+      const role = isAdmin ? "admin" : "viewer";
+      const rolePassword = isAdmin ? env.ADMIN_PASSWORD : env.VIEWER_PASSWORD;
+      const now = Date.now();
+      const payload = `${now + 30 * 86400000}:${now}:${role}:${crypto.randomUUID().replaceAll("-", "")}`;
+      const token =
+        payload +
+        "." +
+        (await sign(
+          env,
+          BRAND + ":" + payload + ":" + (await hash(rolePassword)),
+        ));
+      return json({ ok: true }, 200, {
+        "Set-Cookie": `${COOKIE}=${token}; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000`,
+      });
+    }
+    if (path.startsWith("/api/admin/")) {
+      const role = await admin(request, env);
+      if (!role) fail(401, "Sign in required");
+      if (path === "/api/admin/session" && method === "GET")
+        return json({ admin: role === "admin", role });
+      if (path === "/api/admin/logout" && method === "POST")
+        return json({ ok: true }, 200, {
+          "Set-Cookie": `${COOKIE}=; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=0`,
+        });
+      if (role !== "admin" && !["GET", "HEAD"].includes(method)) fail(403, "View-only access");
+      if (path === "/api/admin/events" && method === "GET") {
+        const r = await env.DB.prepare(
+          "SELECT * FROM events WHERE brand_id=? ORDER BY created_at DESC LIMIT 1000",
+        )
+          .bind(BRAND)
+          .all();
+        return json(r.results.map(publicEvent));
+      }
+      if (path === "/api/admin/events" && method === "POST") {
+        const b = await input(request);
+        const eventId = b.id
+          ? id(b.id)
+          : crypto.randomUUID().replaceAll("-", "");
+        const name = str(b.name, 120, true),
+          date = str(b.date ?? "", 10),
+          venue = str(b.venue ?? "", 120);
+        if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date))
+          fail(400, "Invalid date");
+        let link = str(b.url || BASE, 500, true);
+        try {
+          const u = new URL(link);
+          if (u.protocol !== "https:" || u.username || u.password)
+            fail(400, "HTTPS survey URL required");
+        } catch {
+          fail(400, "Invalid URL");
+        }
+        const now = new Date().toISOString();
+        const owner = await env.DB.prepare(
+          "SELECT brand_id FROM events WHERE id=?",
+        )
+          .bind(eventId)
+          .first();
+        if (owner && owner.brand_id !== BRAND)
+          fail(409, "Event identifier unavailable");
+        await env.DB.prepare(
+          "INSERT INTO events(id,brand_id,name,date,venue,url,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,date=excluded.date,venue=excluded.venue,url=excluded.url,updated_at=excluded.updated_at WHERE events.brand_id=excluded.brand_id",
+        )
+          .bind(eventId, BRAND, name, date, venue, link, now, now)
+          .run();
+        return json({ id: eventId, name, date, venue, url: link }, 201);
+      }
+      if (path === "/api/admin/config" && method === "PUT") {
+        const b = await input(request),
+          eventId = id(b.current_event);
+        const exists = await env.DB.prepare(
+          "SELECT id FROM events WHERE brand_id=? AND id=?",
+        )
+          .bind(BRAND, eventId)
+          .first();
+        if (!exists) fail(404, "Event not found");
+        await env.DB.prepare(
+          "INSERT INTO app_config VALUES(?,'current_event',?) ON CONFLICT(brand_id,key) DO UPDATE SET value=excluded.value",
+        )
+          .bind(BRAND, eventId)
+          .run();
+        return json({ ok: true });
+      }
+      if (path === "/api/admin/responses" && method === "GET") {
+        const event = url.searchParams.get("event"),
+          cursor = url.searchParams.get("cursor") || "";
+        if (event) id(event);
+        if (cursor) id(cursor);
+        const sql =
+          "SELECT r.rid,r.name,r.email,r.phone,r.venue,r.event_id,r.answers,r.other,r.clicks,r.completed,r.started_at,r.finished_at,e.name AS event_name,e.date AS event_date,e.venue AS event_venue FROM responses r LEFT JOIN events e ON e.id=r.event_id AND e.brand_id=r.brand_id WHERE r.brand_id=? AND r.rid>?" +
+          (event ? " AND r.event_id=?" : "") +
+          " ORDER BY r.rid LIMIT 501";
+        const q = env.DB.prepare(sql);
+        const r = await q
+          .bind(...(event ? [BRAND, cursor, event] : [BRAND, cursor]))
+          .all();
+        const more = r.results.length > 500,
+          rows = r.results.slice(0, 500);
+        return json({
+          rows: await Promise.all(rows.map(async r => {
+            const value = row(r);
+            if (role === "admin") return value;
+            const { name, email, phone, venue, other, ...results } = value;
+            return { ...results, email_key: email ? await sign(env, "email-count:" + BRAND + ":" + email.toLowerCase()) : "" };
+          })),
+          nextCursor: more ? rows.at(-1).rid : null,
+        });
+      }
+      fail(404, "Not found");
+    }
+    if (path === "/api/responses" && method === "POST") {
+      await limit(request, env, "create", 60);
+      const b = await input(request);
+      if (b.website) fail(400, "Unable to submit");
+      const fields = contact(b, true),
+        m = maps(b),
+        eventId = id(b.event_id);
+      const event = await env.DB.prepare(
+        "SELECT id FROM events WHERE brand_id=? AND id=?",
+      )
+        .bind(BRAND, eventId)
+        .first();
+      if (!event) fail(404, "Event not found");
+      const key = id(
+        b.submission_key || crypto.randomUUID().replaceAll("-", ""),
+      );
+      const rid = (await sign(env, "response:" + BRAND + ":" + key)).slice(
+        0,
+        32,
+      );
+      const token = await sign(env, "edit:" + BRAND + ":" + key);
+      if (b.completed && Object.keys(m.answers || {}).length !== 5)
+        fail(400, "All answers required");
+      const now = new Date().toISOString();
+      const inserted = await env.DB.prepare(
+        "INSERT OR IGNORE INTO responses(rid,brand_id,event_id,edit_token,name,email,phone,venue,answers,other,clicks,completed,started_at,finished_at,user_agent) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+      )
+        .bind(
+          rid,
+          BRAND,
+          eventId,
+          await hash(token),
+          fields.name,
+          fields.email,
+          fields.phone || "",
+          fields.venue || "",
+          JSON.stringify(m.answers || {}),
+          fields.other || "",
+          JSON.stringify(m.clicks || {}),
+          b.completed ? 1 : 0,
+          now,
+          b.completed ? now : null,
+          (request.headers.get("User-Agent") || "").slice(0, 512),
+        )
+        .run();
+      waitUntil(
+        env.DB.prepare(
+          "DELETE FROM rate_limits WHERE rowid IN (SELECT rowid FROM rate_limits WHERE expires_at<? LIMIT 100)",
+        )
+          .bind(Math.floor(Date.now() / 1000))
+          .run(),
+      );
+      return json(
+        { rid, edit_token: token, existing: inserted.meta.changes === 0 },
+        201,
+      );
+    }
+    const responseMatch = path.match(/^\/api\/responses\/([^/]+)$/);
+    if (responseMatch && method === "PATCH") {
+      await limit(request, env, "patch", 600);
+      const rid = id(responseMatch[1]),
+        b = await input(request);
+      const token = str(b.edit_token, 128, true);
+      const old = await env.DB.prepare(
+        "SELECT * FROM responses WHERE brand_id=? AND rid=?",
+      )
+        .bind(BRAND, rid)
+        .first();
+      if (!old || !(await equal(await hash(token), old.edit_token)))
+        fail(403, "Invalid response credentials");
+      const fields = contact(b),
+        m = maps(b),
+        answers = { ...JSON.parse(old.answers), ...m.answers };
+      if (b.completed && Object.keys(answers).length !== 5)
+        fail(400, "All answers required");
+      const updates = [],
+        values = [];
+      for (const [k, v] of Object.entries(fields)) {
+        updates.push(k + "=?");
+        values.push(v);
+      }
+      if (m.answers) {
+        updates.push("answers=json_patch(answers,?)");
+        values.push(JSON.stringify(m.answers));
+      }
+      if (m.clicks && Object.keys(m.clicks).length) {
+        let expr = "clicks";
+        for (const [k, v] of Object.entries(m.clicks)) {
+          expr =
+            "json_set(" +
+            expr +
+            ",'$." +
+            k +
+            "',max(coalesce(json_extract(clicks,'$." +
+            k +
+            "'),0),?))";
+          values.push(v);
+        }
+        updates.push("clicks=" + expr);
+      }
+      if (b.completed) {
+        updates.push("completed=1", "finished_at=coalesce(finished_at,?)");
+        values.push(new Date().toISOString());
+      }
+      if (updates.length)
+        await env.DB.prepare(
+          "UPDATE responses SET " +
+            updates.join(",") +
+            " WHERE brand_id=? AND rid=?",
+        )
+          .bind(...values, BRAND, rid)
+          .run();
+      return json({ ok: true });
+    }
+    fail(404, "Not found");
+  } catch (e) {
+    if (!e.status) console.error("API operation failed");
+    return json(
+      { error: e.status ? e.message : "Unable to process request" },
+      e.status || 500,
+      e.retryAfter ? { "Retry-After": String(e.retryAfter) } : {},
+    );
+  }
+}
