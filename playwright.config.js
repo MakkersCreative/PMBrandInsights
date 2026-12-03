@@ -1,16 +1,17 @@
 import { defineConfig } from "@playwright/test";
+const port = Number(process.env.PLAYWRIGHT_PORT) || 8799;
 const stateDir = ".wrangler/smoke-" + Date.now();
 export default defineConfig({
   testDir: "tests",
   workers: 1,
   use: {
     channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
-    baseURL: "http://localhost:8799",
+    baseURL: `http://localhost:${port}`,
     viewport: { width: 390, height: 844 },
   },
   webServer: {
-    command: `npm run db:migrate:local -- --persist-to ${stateDir} && npm run build && wrangler pages dev dist --port 8799 --persist-to ${stateDir}`,
-    url: "http://localhost:8799/api/survey/session",
+    command: `npm run db:migrate:local -- --persist-to ${stateDir} && npm run build && wrangler pages dev dist --port ${port} --persist-to ${stateDir}`,
+    url: `http://localhost:${port}/api/survey/session`,
     reuseExistingServer: false,
     timeout: 120000,
     env: {

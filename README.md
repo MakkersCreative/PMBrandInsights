@@ -135,3 +135,7 @@ The admin shell is a public static page with a login screen. All private data an
 ## Temporarily protect the public survey
 
 Set encrypted `SURVEY_PASSWORD` in Cloudflare Pages production secrets and redeploy. The survey page, event configuration API, and response creation and updates require a separate survey session. Dashboard credentials stay independent. Unlocking sets an eight-hour HttpOnly, Secure, SameSite cookie. Changing the survey password invalidates existing survey sessions. Remove the secret and redeploy to reopen the public survey. Existing responses remain in D1. This gate controls use of the live survey; previously saved content cannot be revoked.
+
+## Guest requests for Rimari
+
+The thank-you screen lets guests request Rimari at a bar, restaurant, or liquor store. Business name and city are required; no additional contact details are collected. Apply migration `0002_stock_requests.sql` before deploying. The dashboard groups recent requests by business, city, and business type for the selected event; both dashboard roles can view them. Requests update with the existing refresh controls. Guest submissions obey the survey password gate and use an idempotency key to prevent duplicate saves after a lost acknowledgement. The list contains the latest 1,000 requests.

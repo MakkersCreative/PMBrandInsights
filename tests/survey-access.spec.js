@@ -4,12 +4,14 @@ test('survey password protects the page, event data, and submissions while leavi
   expect((await request.get('/?e=rimari_first')).status()).toBe(401);
   expect((await request.get('/api/config')).status()).toBe(401);
   expect((await request.get('/api/events/rimari_first')).status()).toBe(401);
+  expect((await request.post('/api/stock-requests',{data:{}})).status()).toBe(401);
   expect((await request.post('/api/responses',{data:{event_id:'rimari_first',name:'Blocked',email:'blocked@example.com'}})).status()).toBe(401);
   expect((await request.patch('/api/responses/previous_guest',{data:{name:'Blocked'}})).status()).toBe(401);
   expect((await request.post('/api/survey/login',{data:{password:'wrong-survey-password'}})).status()).toBe(401);
   expect((await request.get('/api/admin/session')).status()).toBe(401);
   expect((await request.post('/api/admin/login',{data:{password:process.env.ADMIN_PASSWORD||'local-smoke-test-password'}})).ok()).toBe(true);
   expect((await request.get('/api/admin/responses')).ok()).toBe(true);
+  expect((await request.get('/api/admin/config')).ok()).toBe(true);
   // A dashboard login does not silently unlock the public survey.
   expect((await request.get('/api/config')).status()).toBe(401);
   await page.goto('/?e=rimari_first&n=Private%20Tasting');
@@ -23,6 +25,8 @@ test('survey password protects the page, event data, and submissions while leavi
   await expect(page.locator('#welcome')).toBeVisible();
   expect(new URL(page.url()).searchParams.get('e')).toBe('rimari_first');
   expect((await page.request.get('/api/config')).ok()).toBe(true);
+  expect((await page.request.post('/api/stock-requests',{data:{event_id:'rimari_first',submission_key:'gatedbusinessrequest',category:'restaurant',business_name:'Beso',city:'Atlanta'}})).status()).toBe(201);
+  expect((await request.get('/api/admin/stock-requests')).ok()).toBe(true);
   const created=await page.request.post('/api/responses',{data:{event_id:'rimari_first',name:'Unlocked Guest',email:'unlocked@example.com'}});
   expect(created.status()).toBe(201);
   const credentials=await created.json();

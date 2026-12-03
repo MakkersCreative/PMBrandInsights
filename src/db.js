@@ -40,10 +40,13 @@ function subscribe(path, callback, error) {
     entry.pending = (async () => {
     try {
       let s;
-      if (path === "config/event") s = snapshot(await api("/api/config"));
+      if (path === "config/event") s = snapshot(await api(location.pathname.startsWith("/admin") ? "/api/admin/config" : "/api/config"));
       else if (path === "events") {
         const rows = await api("/api/admin/events");
         s = { docs: rows.map(snapshot), metadata: { fromCache: false } };
+      } else if (path === "stock_requests") {
+        const rows=await api("/api/admin/stock-requests");
+        s={docs:rows.map(snapshot),metadata:{fromCache:false}};
       } else {
         let rows = [],
           cursor = "";

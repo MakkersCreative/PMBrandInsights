@@ -36,6 +36,21 @@ test("guest completes five questions and D1 contains the response", async ({
   await expect(page.locator("#done")).toBeVisible();
   await expect(page.locator("#thx")).toHaveText("Thank you, Smoke.");
   await page.screenshot({ path: "screenshots/guest-thank-you.png" });
+  await page.getByRole('button',{name:'Request Rimari Near Me',exact:true}).click();
+  await page.getByRole('button',{name:'Restaurant',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Please provide business name and city'})).toBeVisible();
+  await page.getByLabel('Business name',{exact:true}).fill('Beso');
+  await page.getByLabel('City',{exact:true}).fill('Atlanta');
+  await page.screenshot({path:'screenshots/request-rimari.png'});
+  let lostRequestAck=false;
+  await page.route('**/api/stock-requests',async route=>{
+    if(!lostRequestAck){lostRequestAck=true;await route.fetch();await route.fulfill({status:503,json:{error:'Lost acknowledgement'}});}
+    else await route.continue();
+  });
+  await page.getByRole('button',{name:'Send Request',exact:true}).click();
+  await expect(page.locator('#requestRimariStatus')).toContainText('Please try again');
+  await page.getByRole('button',{name:'Send Request',exact:true}).click();
+  await expect(page.locator('#requestRimariStatus')).toHaveText('Thanks! We’ll share your request with Rimari.');
   await request.post("/api/admin/login", { data: { password } });
   await expect
     .poll(async () => {
@@ -47,6 +62,8 @@ test("guest completes five questions and D1 contains the response", async ({
   const rows = await (
     await request.get("/api/admin/responses?event=rimari_first")
   ).json();
+  const requests=await (await request.get('/api/admin/stock-requests?event=rimari_first')).json();
+  expect(requests.filter(r=>r.business_name==='Beso'&&r.city==='Atlanta')).toHaveLength(1);
   const row = rows.rows.find((x) => x.email === email);
   expect(Object.keys(row.answers)).toHaveLength(5);
   expect(row.edit_token).toBeUndefined();
@@ -68,6 +85,7 @@ test("admin login, dashboard, event card, downloads, and logout", async ({
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.locator("#report")).toBeVisible();
   await expect(page.locator("#rpTitle")).not.toBeEmpty();
+  await expect(page.locator('.stock-request-card')).toBeVisible();
   await page.request.post('/api/admin/events',{data:{id:'event_menu_test',name:'Second tasting',date:'2026-11-30',venue:'Atlanta'}});
   await page.getByRole('button',{name:'Refresh',exact:true}).click();
   await expect(page.locator('#rpEventPicker')).toBeVisible();
@@ -378,6 +396,18 @@ test('viewer can present results but cannot access contacts or change events', a
   await page.locator('#deckClose').click();
   await page.locator('#logout').click();
   await expect(page.locator('#login')).toBeVisible();
+});
+
+test('business requests require valid details and remain private to dashboard sessions',async({request})=>{
+  expect((await request.get('/api/admin/stock-requests')).status()).toBe(401);
+  const data={event_id:'rimari_first',submission_key:'stockvalidationtest',category:'bar',business_name:'Test Bar',city:'Atlanta'};
+  for(const patch of [{city:''},{business_name:''},{category:'other'},{event_id:'missing_event'},{website:'spam'}]) {
+    const result=await request.post('/api/stock-requests',{data:{...data,...patch}});
+    expect([400,404]).toContain(result.status());
+  }
+  await request.post('/api/admin/login',{data:{password:process.env.VIEWER_PASSWORD||'local-viewer-test-password'}});
+  expect((await request.get('/api/admin/stock-requests')).status()).toBe(200);
+  expect((await request.post('/api/admin/stock-requests',{data})).status()).toBe(403);
 });
 
 test('successful sign-ins do not consume the failed-password allowance', async ({request}) => {
