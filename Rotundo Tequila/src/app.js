@@ -1012,7 +1012,7 @@ async function boot(session) {
     // Header
     const evs = events(rpReal);
     const sel = $r("rpEvent");
-    sel.hidden = rpSample || evs.length < 2;
+    sel.hidden = rpSample || !canSeeReal;
     $r("rpEventPicker").hidden = sel.hidden;
     if (!sel.hidden) {
       sel.innerHTML = "";
@@ -1021,6 +1021,11 @@ async function boot(session) {
         o.value = e.id;
         sel.append(o);
       });
+      if (CAN_MANAGE) {
+        const create = el("option", null, "Create New Event");
+        create.value = "__create_new_event__";
+        sel.append(create);
+      }
     }
 
     if (!rpSample && !canSeeReal) {
@@ -2014,14 +2019,20 @@ async function boot(session) {
   }
 
   /* Event settings (owner and editors) */
-  function openEdit() {
+  let editingEventId = null;
+  function openEdit(mode = "edit") {
     if (!CAN_MANAGE) return;
     if (rpSample) {
       rpSample = false;
       rpSelInit = false;
       renderReport();
     }
-    const cur = (CONFIG && REGISTRY[CONFIG.id]) || CONFIG || {};
+    const creating = mode === "new";
+    const selected = REGISTRY[rpSel] || (CONFIG && REGISTRY[CONFIG.id]) || CONFIG || {};
+    const cur = creating ? {} : selected;
+    editingEventId = creating ? null : cur.id;
+    $r("evFormTitle").textContent = creating ? "Create New Event" : "Edit Event";
+    $r("evSave").textContent = creating ? "Create Event" : "Save Changes";
     $r("evName").value = cur.name || "";
     $r("evDate").value = cur.date || new Date().toISOString().slice(0, 10);
     $r("evVenue").value = cur.venue || "";
@@ -2029,7 +2040,7 @@ async function boot(session) {
     $r("evEdit").classList.add("open");
     $r("evName").focus();
   }
-  $r("rpEditBtn").addEventListener("click", openEdit);
+  $r("rpEditBtn").addEventListener("click", () => openEdit());
   $r("evCancel").addEventListener("click", () =>
     $r("evEdit").classList.remove("open"),
   );
@@ -2054,7 +2065,7 @@ async function boot(session) {
       toast("Survey link needs to start with https://");
       return;
     }
-    const id = slug(name) + "_" + (date || "").replace(/-/g, "");
+    const id = editingEventId || slug(name) + "_" + (date || "").replace(/-/g, "") + "_" + crypto.randomUUID().slice(0, 8);
     const existing = REGISTRY[id];
     const rec = {
       id,
@@ -2080,6 +2091,12 @@ async function boot(session) {
     }
   });
   $r("rpEvent").addEventListener("change", (e) => {
+    if (e.target.value === "__create_new_event__") {
+      e.target.value = rpSel || "";
+      openEdit("new");
+      return;
+    }
+    $r("evEdit").classList.remove("open");
     rpSel = e.target.value;
     rpSelInit = false;
     fuState.body = null;
