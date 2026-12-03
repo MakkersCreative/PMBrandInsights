@@ -33,7 +33,7 @@ export async function staffCounter(token){
   catch(e){status.textContent=message(e);}
   finally{busy=false;[...actions.children,...products.children,...qty.querySelectorAll('button,input')].forEach(b=>b.disabled=false);retry.hidden=!pending;actions.hidden=!!pending;}
  }
- actions.append(button('Sold · Guest tasted today',()=>record(true),'btn sales-primary'),button('Sold · No / Unsure',()=>record(false),'btn ghost'));
+ actions.append(button('Sold: Tasting Event Today',()=>record(true),'btn sales-primary'));
  const retry=button('Retry unsaved sale',()=>record(false),'btn sales-primary');retry.hidden=true;
  try{pending=JSON.parse(sessionStorage.getItem('rotundo_sale_'+token));}catch{}
  if(pending){actions.hidden=true;retry.hidden=false;status.textContent='One sale is waiting to save. Retry it before recording another.';}
@@ -45,12 +45,18 @@ export function salesDashboard({report,body,canManage,qr,surveyLink,presentEvent
  const fb=button('Customer Feedback',()=>switchMode('feedback')),sales=button('Event Sales',()=>switchMode('sales'));
  tabs.append(fb,sales);body.before(tabs);
  const panel=node('section','sales-panel');panel.hidden=true;body.after(panel);
+ const exportAction=button('Export CSV',exportCSV,'chip sales-header-action');
+ exportAction.id='salesCsvBtn';
+ report.querySelector('#rpCsvBtn').after(exportAction);
+ const presentAction=report.querySelector('#rpPresentBtn').cloneNode(true);
+ presentAction.id='salesPresentBtn';presentAction.classList.add('sales-header-action');presentAction.onclick=present;
+ report.querySelector('#rpPresentBtn').after(presentAction);
  function switchMode(value){mode=value;updateVisibility();if(mode==='sales')load();}
- function updateVisibility(){body.hidden=mode==='sales';panel.hidden=mode!=='sales';report.classList.toggle('sales-active',mode==='sales');fb.setAttribute('aria-pressed',String(mode==='feedback'));sales.setAttribute('aria-pressed',String(mode==='sales'));}
+ function updateVisibility(){exportAction.hidden=mode!=='sales'||!canManage;presentAction.hidden=mode!=='sales';exportAction.disabled=presentAction.disabled=!data;body.hidden=mode==='sales';panel.hidden=mode!=='sales';report.classList.toggle('sales-active',mode==='sales');fb.setAttribute('aria-pressed',String(mode==='feedback'));sales.setAttribute('aria-pressed',String(mode==='sales'));}
  async function load(){
   const seq=++generation,id=event?.id;if(!id||id==='unassigned'){panel.replaceChildren(node('p','notice','Create an event to begin recording sales.'));return;}
   if(!data)panel.replaceChildren(node('p','sub','Loading event sales…'));
-  try{const result=await api('/api/admin/sales?event='+encodeURIComponent(id));if(seq!==generation)return;data=result;render();}
+  try{const result=await api('/api/admin/sales?event='+encodeURIComponent(id));if(seq!==generation)return;data=result;updateVisibility();render();}
   catch(e){if(seq===generation)panel.replaceChildren(node('p','notice','Sales couldn’t be loaded. Check your connection.'),button('Try again',load));}
  }
  function totals(){const rows=data.rows.filter(r=>!r.voided_at);return{rows,cocktails:rows.filter(r=>r.product==='cocktail').reduce((n,r)=>n+r.quantity,0),bottles:rows.filter(r=>r.product!=='cocktail').reduce((n,r)=>n+r.quantity,0),tasted:rows.filter(r=>r.tasted).reduce((n,r)=>n+r.quantity,0),value:rows.reduce((n,r)=>n+(r.unit_cents||0)*r.quantity,0),unpriced:rows.filter(r=>r.unit_cents===null).reduce((n,r)=>n+r.quantity,0)};}
@@ -59,8 +65,7 @@ export function salesDashboard({report,body,canManage,qr,surveyLink,presentEvent
   for(const [label,value] of [['Cocktails sold',t.cocktails],['Bottles sold',t.bottles],['Tasting-linked units',t.tasted],['Estimated retail sales',money(t.value)]]){const c=node('div','card');c.append(node('p','sub',label),node('h2',null,String(value)));kpis.append(c);}
   panel.append(kpis,node('p','sub','Staff-recorded purchases. Tasting-linked units are included in total sales. Retail value is an estimate, not brand revenue.'+(t.unpriced?` ${t.unpriced} units have no price recorded.`:'')));
   const controls=node('div','btnrow');
-  if(canManage)controls.append(button('Open Sales Counter',()=>openCounter()),button('Create QR Code',()=>chooseQR()));
-  controls.append(button('Export sales CSV',exportCSV),button('Present / Share Event',present));
+  if(canManage)controls.append(button('Open Sales Counter',()=>openCounter()));
   const refresh=button('Refresh sales',load,'btn ghost sales-refresh');
   panel.append(controls);
   if(canManage){
