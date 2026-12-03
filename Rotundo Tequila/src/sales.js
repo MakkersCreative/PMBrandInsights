@@ -33,7 +33,7 @@ export async function staffCounter(token){
   catch(e){status.textContent=message(e);}
   finally{busy=false;[...actions.children,...products.children,...qty.querySelectorAll('button,input')].forEach(b=>b.disabled=false);retry.hidden=!pending;actions.hidden=!!pending;}
  }
- actions.append(button('Sold · Guest tasted today',()=>record(true),'btn sales-primary'),button('Sold · No / Unsure',()=>record(false),'btn ghost'));
+ actions.append(button('Sold: Tasting Event Today',()=>record(true),'btn sales-primary'));
  const retry=button('Retry unsaved sale',()=>record(false),'btn sales-primary');retry.hidden=true;
  try{pending=JSON.parse(sessionStorage.getItem('rotundo_sale_'+token));}catch{}
  if(pending){actions.hidden=true;retry.hidden=false;status.textContent='One sale is waiting to save. Retry it before recording another.';}

@@ -12,7 +12,7 @@ test('event sales are scoped, idempotent, undoable and restricted; mobile dashbo
  expect((await request.get('/api/staff/event')).status()).toBe(403);
  const guest=await browser.newContext();expect((await guest.request.get(`/api/admin/sales?event=${event}`)).status()).toBe(401);
  await page.goto('/?staff='+encodeURIComponent(access.token));await expect(page.getByRole('heading',{name:'Sales Test'})).toBeVisible();
- await page.getByRole('button',{name:'Sold · Guest tasted today',exact:true}).click();await expect(page.locator('.sales-status')).toContainText('recorded');
+ await page.getByRole('button',{name:'Sold: Tasting Event Today',exact:true}).click();await expect(page.locator('.sales-status')).toContainText('recorded');
  await page.getByRole('button',{name:'Undo last sale'}).click();await expect(page.locator('.sales-status')).toContainText('removed');
  for(const width of [320,430]){await page.setViewportSize({width,height:932});expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);}
  await page.goto('/admin');await page.locator('#password').fill(process.env.ADMIN_PASSWORD);await page.getByRole('button',{name:'Sign in',exact:true}).click();
