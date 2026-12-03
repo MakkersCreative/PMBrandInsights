@@ -108,7 +108,7 @@ async function boot(session) {
   const $ = (id) => document.getElementById(id);
   const CHECK =
     '<svg class="chk" viewBox="0 0 20 20" width="20" height="20"><path d="M4 10.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  let state, step;
+  let state, step, requestDrafts, sendingRequests = false;
 
   function reset() {
     if (typeof sub !== "undefined") sub = null;
@@ -120,6 +120,7 @@ async function boot(session) {
       answers: {},
       other: "",
     };
+    requestDrafts = [newRequestDraft()];
     step = 0;
     ["name", "email", "phone", "venue"].forEach((k) => {
       $(k).value = "";
@@ -165,7 +166,7 @@ async function boot(session) {
       ),
       brand: "Rotundo Tequila",
       source: "qr_tasting_table",
-      shown_retailer: step === 6 ? "Kenny 18 Bottle Shop, Atlanta GA" : null,
+      shown_retailer: step > QUESTIONS.length ? "Rotundo Georgia locations" : null,
     };
     $("json").textContent = JSON.stringify(rec, null, 2);
   }
@@ -231,7 +232,7 @@ async function boot(session) {
 
   function renderQ() {
     const q = QUESTIONS[step - 1];
-    $("qn").textContent = step + " of 5";
+    $("qn").textContent = step + " of " + QUESTIONS.length;
     document
       .querySelectorAll("#segs i")
       .forEach((s, i) => s.classList.toggle("on", i < step));
@@ -289,6 +290,9 @@ async function boot(session) {
       opts.append(b);
     });
     box.append(opts);
+    if (q.localRequests && state.answers[q.key] && state.answers[q.key] !== "No preference / Skip") {
+      renderLocalRequests(box);
+    }
     if (q.other && state.answers[q.key] === "Other") {
       const g = document.createElement("div");
       g.className = "group other";
@@ -304,12 +308,14 @@ async function boot(session) {
     }
     $("next").disabled = !state.answers[q.key];
     $("next").textContent =
-      step === 5 ? brand.guestCopy.buy : brand.guestCopy.next;
+      step === QUESTIONS.length ? "Finish survey" : brand.guestCopy.next;
     sync();
   }
-  $("next").addEventListener("click", () => {
+  $("next").addEventListener("click", async () => {
+    if (sendingRequests) return;
+    if (step === QUESTIONS.length && !(await saveLocalRequests())) return;
     if (typeof saveProgress === "function") saveProgress();
-    if (step < 5) {
+    if (step < QUESTIONS.length) {
       step++;
       renderQ();
       $("survey").scrollTop = 0;
@@ -330,7 +336,7 @@ async function boot(session) {
 
   function finish() {
     if (typeof completeSub === "function") completeSub();
-    step = 6;
+    step = QUESTIONS.length + 1;
     $("survey").hidden = true;
     $("done").hidden = false;
     $("done").scrollTop = 0;
@@ -521,38 +527,59 @@ async function boot(session) {
   /* Draw a real, scannable QR Code onto a canvas */
   const REQUEST_LABELS={bar:"Bar",restaurant:"Restaurant",liquor_store:"Liquor store"};
   let stockRequests=[], stockRequestsError=false;
-  if (route === "guest") {
-    let category="", signature="", requestKey="", busy=false;
-    $("requestRotundoOpen").addEventListener("click",()=>{
-      $("requestRotundoPanel").hidden=false;
-      $("requestRotundoOpen").hidden=true;
-      $("requestRotundoOpen").setAttribute("aria-expanded","true");
-      document.querySelector('[data-request-type]').focus({preventScroll:true});
+  function newRequestDraft() {
+    return {business:"", city:"", key:crypto.randomUUID().replaceAll("-",""), signature:""};
+  }
+  function renderLocalRequests(box) {
+    const fields = el("div", "local-requests");
+    requestDrafts.forEach((draft,index) => {
+      const group = el("fieldset", "local-request-place");
+      group.append(el("legend", null, "Place " + (index+1)));
+      for (const [key,label,placeholder,max] of [["business","Business name","e.g. Neighborhood Bar",120],["city","City","e.g. Atlanta",80]]) {
+        const id = "local-" + key + "-" + index;
+        const caption = el("label",null,label); caption.htmlFor=id;
+        const input=el("input"); input.id=id; input.maxLength=max; input.placeholder=placeholder;
+        input.autocomplete=key==="city"?"address-level2":"off"; input.value=draft[key];
+        input.addEventListener("input",()=>{draft[key]=input.value;});
+        group.append(caption,input);
+      }
+      if (requestDrafts.length>1) {
+        const remove=el("button","local-place-action","Remove place");remove.type="button";
+        remove.addEventListener("click",()=>{requestDrafts.splice(index,1);renderQ();});group.append(remove);
+      }
+      fields.append(group);
     });
-    document.querySelectorAll('[data-request-type]').forEach(button=>button.addEventListener("click",()=>{
-      if(busy)return;
-      category=button.dataset.requestType;
-      document.querySelectorAll('[data-request-type]').forEach(other=>other.setAttribute("aria-pressed",String(other===button)));
-      $("requestRotundoFields").hidden=false;
-      $("requestBusiness").focus();
-    }));
-    $("requestRotundoForm").addEventListener("submit",async event=>{
-      event.preventDefault();if(busy)return;
-      const business=$("requestBusiness").value.trim(), city=$("requestCity").value.trim(), status=$("requestRotundoStatus");
-      if(!category||!business||!city){status.textContent="Please provide business name and city.";return;}
-      busy=true;$("requestRotundoSubmit").disabled=true;$("requestRotundoSubmit").textContent="Sending…";status.textContent="";
-      try {
-        const eventId=TRACK.eventId!=="unassigned"?TRACK.eventId:(await api("/api/config")).id;
-        const nextSignature=JSON.stringify([eventId,category,business,city]);
-        if(signature!==nextSignature){signature=nextSignature;requestKey=crypto.randomUUID().replaceAll("-","");}
-        await api("/api/stock-requests",{method:"POST",body:{event_id:eventId,category,business_name:business,city,submission_key:requestKey,website:$("requestWebsite").value}});
-        $("requestRotundoForm").hidden=true;
-        status.textContent="Thanks! We’ll share your request with Rotundo.";
-        status.focus({preventScroll:true});
-      } catch(error) {
-        status.textContent=error.status===401?"Please reload and unlock the survey to send your request.":"Couldn’t send your request. Please try again.";
-      } finally {busy=false;$("requestRotundoSubmit").disabled=false;$("requestRotundoSubmit").textContent="Send Request";}
-    });
+    if (requestDrafts.length<5) {
+      const add=el("button","local-place-action","Add another business");add.type="button";
+      add.addEventListener("click",()=>{requestDrafts.push(newRequestDraft());renderQ();$("local-business-"+(requestDrafts.length-1)).focus();});
+      fields.append(add);
+    }
+    const status=el("p","local-request-status");status.id="localRequestStatus";status.setAttribute("role","alert");
+    fields.append(status);box.append(fields);
+  }
+  async function saveLocalRequests() {
+    if (state.answers.local_interest === "No preference / Skip") return true;
+    const category={Bar:"bar",Restaurant:"restaurant","Liquor store":"liquor_store"}[state.answers.local_interest];
+    if (!category) return false;
+    const places=requestDrafts.filter(d=>d.business.trim()||d.city.trim());
+    const incomplete=places.find(d=>!d.business.trim()||!d.city.trim());
+    const status=$("localRequestStatus");
+    if (incomplete) {status.textContent="Add both the business name and city, or clear the place to skip it.";return false;}
+    if (!places.length) return true;
+    sendingRequests=true;$("next").disabled=true;$("back").disabled=true;$("q").inert=true;$("next").textContent="Saving…";
+    status.textContent="";
+    try {
+      const eventId=TRACK.eventId!=="unassigned"?TRACK.eventId:(await api("/api/config")).id;
+      for (const draft of places) {
+        const business=draft.business.trim(),city=draft.city.trim();
+        const signature=JSON.stringify([eventId,category,business,city]);
+        if (draft.signature && draft.signature!==signature) draft.key=crypto.randomUUID().replaceAll("-","");
+        draft.signature=signature;
+        await api("/api/stock-requests",{method:"POST",body:{event_id:eventId,category,business_name:business,city,submission_key:draft.key}});
+      }
+      return true;
+    } catch (_) {status.textContent="Your places couldn’t save. Tap Finish survey to try again, or choose Skip.";return false;}
+    finally {sendingRequests=false;$("q").inert=false;$("back").disabled=false;$("next").disabled=false;$("next").textContent="Finish survey";}
   }
   function paintQR(canvas, text, scale, margin) {
     const q = qrcode(0, "M");
@@ -758,7 +785,7 @@ async function boot(session) {
     if (!sub) return;
     sub.answers = { ...state.answers };
     sub.other = state.other || "";
-    sub.step = 6;
+    sub.step = QUESTIONS.length + 1;
     sub.completed = true;
     sub.completedAt = new Date().toISOString();
     persist();
@@ -1432,7 +1459,7 @@ async function boot(session) {
             "tag" + (x.completed ? " yes" : ""),
             x.completed
               ? "Finished"
-              : "Stopped at Q" + Math.min(5, Math.max(1, x.step || 1)),
+              : "Stopped at Q" + Math.min(QUESTIONS.length, Math.max(1, x.step || 1)),
           ),
         );
         tr.append(st);
@@ -1958,6 +1985,7 @@ async function boot(session) {
       "favorite_expression",
       "typical_price",
       "favorite_place",
+      "local_interest",
       "clicked_to_buy",
       "links_tapped",
     ];
@@ -1983,6 +2011,7 @@ async function boot(session) {
           x.answers.favorite_expression,
           x.answers.typical_price,
           x.answers.favorite_place,
+          x.answers.local_interest,
           hasBuy(x) ? "yes" : "no",
           Object.keys(x.clicks || {})
             .map((t) => TARGET_LABEL[t] || t)
