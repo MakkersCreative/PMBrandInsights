@@ -60,12 +60,15 @@ export function salesDashboard({report,body,canManage,qr,surveyLink,presentEvent
   panel.append(kpis,node('p','sub','Staff-recorded purchases. Tasting-linked units are included in total sales. Retail value is an estimate, not brand revenue.'+(t.unpriced?` ${t.unpriced} units have no price recorded.`:'')));
   const controls=node('div','btnrow');
   if(canManage)controls.append(button('Open Sales Counter',()=>openCounter()),button('Create QR Code',()=>chooseQR()));
-  controls.append(button('Export sales CSV',exportCSV),button('Present / Share Event',present),button('Refresh sales',load));panel.append(controls);
+  controls.append(button('Export sales CSV',exportCSV),button('Present / Share Event',present));
+  const refresh=button('Refresh sales',load,'btn ghost sales-refresh');
+  panel.append(controls);
   if(canManage){
    const form=node('form','card sales-prices');form.append(node('h3',null,'Event prices'),node('p','sub','Optional · USD per unit. Prices apply to new sales; earlier entries keep their recorded price.'));
    for(const [key,label] of Object.entries(names)){const l=node('label',null,label),i=node('input');i.name=key;i.type='number';i.min='0';i.max='10000';i.step='0.01';i.placeholder='Not set';i.value=data.prices[key]===null?'':data.prices[key]/100;l.append(i);form.append(l);}
-   const save=button('Save prices',()=>{});save.type='submit';const notice=node('p','sub');notice.setAttribute('role','status');form.append(save,notice);form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{const prices={};for(const key of Object.keys(names)){const v=form.elements[key].value;prices[key]=v===''?null:Math.round(Number(v)*100);}await api('/api/admin/sales/prices?event='+event.id,{method:'PUT',body:prices});notice.textContent='Prices saved';await load();}catch{notice.textContent='Couldn’t save prices. Try again.';}finally{save.disabled=false;}};const details=node('details','sales-price-details');details.append(node('summary',null,'Set event prices'),form);panel.append(details);
+   const save=button('Save prices',()=>{});save.type='submit';const notice=node('p','sub');notice.setAttribute('role','status');form.append(save,notice);form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{const prices={};for(const key of Object.keys(names)){const v=form.elements[key].value;prices[key]=v===''?null:Math.round(Number(v)*100);}await api('/api/admin/sales/prices?event='+event.id,{method:'PUT',body:prices});notice.textContent='Prices saved';await load();form.closest('dialog')?.close();}catch{notice.textContent='Couldn’t save prices. Try again.';}finally{save.disabled=false;}};controls.append(button('Set event prices',()=>{const {content}=sheet('Set event prices');content.append(form);},'btn ghost sales-price-button'));
   }
+  controls.append(refresh);
   const recent=node('div','card sales-history');recent.append(node('h3',null,'Recent sales'));
   if(!t.rows.length)recent.append(node('p','sub','No sales recorded for this event yet.'));
   for(const r of t.rows.slice(0,30)){const line=node('div','sales-line');line.append(node('strong',null,`${r.quantity} × ${names[r.product]}`),node('span','sub',`${r.tasted?'Tasted today':'No / Unsure'} · ${new Date(r.created_at).toLocaleString()}`));recent.append(line);}panel.append(recent);
