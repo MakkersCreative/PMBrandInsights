@@ -279,6 +279,13 @@ export async function onRequest({ request, env, waitUntil }) {
       }
       return json({ok:true},200,{"Set-Cookie":`${SURVEY_COOKIE}=${await issueSurveyToken(env)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SURVEY_MAX_AGE}`});
     }
+    // Rep handoff exposes only the public event identity, never results or contacts.
+    if (path === "/api/rep/event" && method === "GET") {
+      const eventId=url.searchParams.get("e");
+      const event=eventId ? await env.DB.prepare("SELECT * FROM events WHERE brand_id=? AND id=?").bind(BRAND,id(eventId)).first() : await current(env);
+      if(!event) fail(404,"Event not found");
+      return json(publicEvent(event));
+    }
     // Defense in depth if this API is invoked without the Pages middleware.
     if (!path.startsWith('/api/admin/') && !(await hasSurveyAccess(request,env))) fail(401,"Survey password required");
     if (path === "/api/config" && method === "GET")
@@ -298,7 +305,7 @@ export async function onRequest({ request, env, waitUntil }) {
       const b = await input(request);
       const password = str(b.password, 512, true);
       if (!env.ADMIN_PASSWORD) fail(503, "Admin password not configured");
-      const isAdmin = await equal(password, env.ADMIN_PASSWORD);
+      const isAdmin = b.access !== "viewer" && await equal(password, env.ADMIN_PASSWORD);
       const isViewer = env.VIEWER_PASSWORD ? await equal(password, env.VIEWER_PASSWORD) : false;
       if (!isAdmin && !isViewer) {
         await limit(request, env, "login-failed", 10);

@@ -272,3 +272,5 @@ html:has(body[data-route="admin"]) { overscroll-behavior-y:contain; }
 .route-guest .request-rimari ~ * { text-align:center; }
 .route-guest .request-rimari ~ .recap div { flex-direction:column;align-items:center;gap:4px; }
 .route-guest .request-rimari ~ .recap dd { text-align:center; }
+
+@media(max-width:600px){.admin-nav-controls{flex-wrap:wrap;justify-content:flex-end}.admin-nav{flex-wrap:wrap;gap:12px}}

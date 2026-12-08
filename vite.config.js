@@ -5,6 +5,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         guest: resolve("index.html"),
+        rep: resolve("rep/index.html"),
         admin: resolve("admin/index.html"),
         card: resolve("admin/card/index.html"),
       },

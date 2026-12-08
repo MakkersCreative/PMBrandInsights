@@ -5,7 +5,7 @@ export async function onRequest(context) {
   if (!env.SURVEY_PASSWORD) return context.next();
   const path=new URL(request.url).pathname;
   // Dashboard authentication is independent. Gate assets contain no survey data.
-  if (/^\/admin(?:\/|$)/.test(path) || /^\/api\/(admin|survey)\//.test(path) || path==='/survey-access.js' || /^\/(assets|fonts|icons|images)\//.test(path) || ['/favicon.ico','/apple-touch-icon.png','/site.webmanifest','/admin.webmanifest'].includes(path)) return context.next();
+  if (/^\/rep(?:\/|$)/.test(path) || path==='/api/rep/event' || /^\/admin(?:\/|$)/.test(path) || /^\/api\/(admin|survey)\//.test(path) || path==='/survey-access.js' || /^\/(assets|fonts|icons|images)\//.test(path) || ['/favicon.ico','/apple-touch-icon.png','/site.webmanifest','/admin.webmanifest'].includes(path)) return context.next();
   try {
     if (await hasSurveyAccess(request,env)) {
       const response=await context.next();

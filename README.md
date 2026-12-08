@@ -139,3 +139,11 @@ Set encrypted `SURVEY_PASSWORD` in Cloudflare Pages production secrets and redep
 ## Guest requests for Rimari
 
 The thank-you screen lets guests request Rimari at a bar, restaurant, or liquor store. Business name and city are required; no additional contact details are collected. Apply migration `0002_stock_requests.sql` before deploying. The dashboard groups recent requests by business, city, and business type for the selected event; both dashboard roles can view them. Requests update with the existing refresh controls. Guest submissions obey the survey password gate and use an idempotency key to prevent duplicate saves after a lost acknowledgement. The list contains the latest 1,000 requests.
+
+## Tasting rep handoff
+
+Share `/rep/` (or `/rep/?e=EVENT_ID` to pin an event). It uses the survey background and provides a large survey QR Code with image sharing, plus a password-protected results dashboard at `/admin/rep`. The handoff itself exposes only the event name, date, venue, and survey link. It never embeds passwords or results.
+
+Reps sign in with the view-only password provided separately. They can view live results, share the dashboard link, export an anonymized results CSV, and present/download/share insight slides. Names, emails, phone numbers, and free-text contact details remain excluded from view-only exports. Event editing and admin writes remain blocked. The rep login accepts only the view-only password. The survey's existing password protection still applies to guests scanning the QR Code.
+
+Use the full dashboard to update the active event before a tasting; the handoff shows the configured event date. No admin button is included on the handoff.

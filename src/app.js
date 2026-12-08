@@ -7,6 +7,7 @@ import "./routes.css";
 const theme = document.createElement("style");
 theme.textContent = brand.themeCSS;
 document.head.append(theme);
+const REP_VIEW = location.pathname.startsWith("/admin/rep");
 const route = location.pathname.startsWith("/admin/card")
   ? "card"
   : location.pathname.startsWith("/admin")
@@ -26,7 +27,7 @@ async function start() {
       try {
         await api("/api/admin/login", {
           method: "POST",
-          body: { password: document.getElementById("password").value },
+          body: { password: document.getElementById("password").value, ...(REP_VIEW ? {access:"viewer"} : {}) },
         });
         location.reload();
       } catch (error) {
@@ -44,7 +45,7 @@ async function start() {
 }
 start();
 async function boot(session) {
-  const CAN_MANAGE = session?.role === "admin";
+  const CAN_MANAGE = session?.role === "admin" && !REP_VIEW;
   const stash = document.createElement("div");
   stash.hidden = true;
   stash.id = "prototype-support";
@@ -82,6 +83,13 @@ async function boot(session) {
     nav.className = "admin-nav";
     nav.innerHTML =
       '<a href="/admin">Dashboard</a>' + (CAN_MANAGE ? '<a href="/admin/card" target="_blank">Share QR code</a>' : '<span class="tag">View-only access</span>') + '<div class="admin-nav-controls">' + (route === 'admin' ? '<button id="refreshDashboard" class="chip" type="button">Refresh</button>' : '') + '<button id="logout" class="chip">Log out</button></div>';
+    if (!CAN_MANAGE) {
+      nav.querySelector('a').textContent = 'Tasting home';
+      nav.querySelector('a').href = '/rep/' + location.search;
+      const share=document.createElement('button');share.className='chip';share.textContent='Share results';
+      share.onclick=async()=>{const url=new URL('/admin/rep',location.origin);const event=new URLSearchParams(location.search).get('e');if(event)url.searchParams.set('e',event);try{if(navigator.share)await navigator.share({title:'Rimari Insights',url:url.href});else{await navigator.clipboard.writeText(url.href);toast('Dashboard link copied. View-only password required.');}}catch(error){if(error.name!=='AbortError')toast('Could not share. Copy the dashboard link from your browser.');}};
+      nav.querySelector('.admin-nav-controls').prepend(share);
+    }
     host.prepend(nav);
     document.getElementById("logout").onclick = async () => {
       await api("/api/admin/logout", { method: "POST", body: {} });
@@ -1058,7 +1066,7 @@ async function boot(session) {
     body.innerHTML = "";
     const canSeeReal = DB && IS_ADMIN;
     $r("rpEditBtn").hidden = !CAN_MANAGE || !canSeeReal || rpSample;
-    $r("rpCsvBtn").hidden = !CAN_DL || !CAN_MANAGE;
+    $r("rpCsvBtn").hidden = !CAN_DL;
     $r("rpPresentBtn").hidden = true;
 
     const banner = $r("rpBanner");
@@ -1938,9 +1946,9 @@ async function boot(session) {
 
   $r("rpPresentBtn").addEventListener("click", openDeck);
 
-  /* CSV export */
+  /* CSV export: authenticated viewers can export, but cannot edit events. */
   $r("rpCsvBtn").addEventListener("click", async () => {
-    if (!CAN_MANAGE) return;
+    if (!session) return;
     const list = currentList();
     if (!list.length) {
       toast("No guests to export yet");

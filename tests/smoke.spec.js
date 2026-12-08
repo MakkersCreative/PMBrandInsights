@@ -385,7 +385,10 @@ test('viewer can present results but cannot access contacts or change events', a
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
   await expect(page.getByText('View-only access',{exact:true})).toBeVisible();
   await expect(page.locator('#rpEditBtn')).toBeHidden();
-  await expect(page.locator('#rpCsvBtn')).toBeHidden();
+  await expect(page.locator('#rpCsvBtn')).toBeVisible();
+  const csvDownload=page.waitForEvent('download');
+  await page.locator('#rpCsvBtn').click();
+  expect((await csvDownload).suggestedFilename()).toMatch(/_guests\.csv$/);
   await expect(page.getByRole('searchbox',{name:'Search guests'})).toHaveCount(0);
   await expect(page.locator('#rpPresentBtn')).toBeVisible();
   await page.locator('#rpPresentBtn').click();
