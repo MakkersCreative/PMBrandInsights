@@ -501,6 +501,8 @@ async function boot(session) {
     try {
       const u = new URL(ev.url || SURVEY_BASE_DEFAULT);
       u.searchParams.set("e", ev.id);
+      const invite=ev.survey_invite || REGISTRY[ev.id]?.survey_invite || (CONFIG?.id===ev.id ? CONFIG.survey_invite : null);
+      if(invite)u.searchParams.set("invite",invite);
       if (ev.name) u.searchParams.set("n", ev.name);
       if (ev.date) u.searchParams.set("d", ev.date);
       if (ev.venue) u.searchParams.set("v", ev.venue);
@@ -2213,7 +2215,8 @@ async function boot(session) {
     );
     if (TRACK.fromLink && (route === "guest" || route === "card")) {
       try {
-        const d = await api("/api/events/" + encodeURIComponent(TRACK.eventId));
+        const d = await api(route === "card" ? "/api/rep/event?e=" + encodeURIComponent(TRACK.eventId) : "/api/events/" + encodeURIComponent(TRACK.eventId));
+        REGISTRY[d.id]=d;
         TRACK.eventName = d.name;
         TRACK.eventDate = d.date;
         TRACK.eventVenue = d.venue;

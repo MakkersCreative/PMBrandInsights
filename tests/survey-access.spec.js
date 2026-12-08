@@ -51,3 +51,40 @@ test('survey sessions are invalidated by a password change and reject expired or
   expect(await hasSurveyAccess(new Request('https://survey.example/'),env)).toBe(false);
   expect(await hasSurveyAccess(new Request('https://survey.example/'),{...env,SURVEY_PASSWORD:''})).toBe(true);
 });
+
+test('a fresh guest can scan the rep QR and submit without a password, while dashboard access stays protected',async({page,request})=>{
+  test.skip(!process.env.SURVEY_PASSWORD,'Runs with survey gate enabled');
+  await page.goto('/rep/?e=rimari_first');
+  await expect(page.locator('#showQR')).toBeEnabled();await page.locator('#showQR').click();
+  const link=await page.locator('#surveyLink').getAttribute('href');const invite=new URL(link);
+  expect(invite.searchParams.get('invite')).toMatch(/^[a-f0-9]{64}$/);
+  expect(link).not.toContain(process.env.SURVEY_PASSWORD);
+  const forged=new URL(link);forged.searchParams.set('invite','0'.repeat(64));
+  expect((await request.get(forged.href)).status()).toBe(401);
+  const differentEvent=new URL(link);differentEvent.searchParams.set('e','not_this_event');
+  expect((await request.get(differentEvent.href)).status()).toBe(401);
+  await page.goto(link);
+  await expect(page.locator('#welcome')).toBeVisible();
+  await expect(page.locator('#surveyPassword')).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.has('invite')).toBe(false);
+  expect(new URL(page.url()).searchParams.get('e')).toBe('rimari_first');
+  expect((await page.request.get('/api/config')).status()).toBe(200);
+  const saved=await page.request.post('/api/responses',{data:{event_id:'rimari_first',name:'QR Guest',email:'qrguest@example.com'}});
+  expect(saved.status()).toBe(201);
+  expect((await page.request.get('/api/admin/session')).status()).toBe(401);
+  expect((await page.request.get('/api/admin/responses')).status()).toBe(401);
+  const cookie=(await page.context().cookies()).find(c=>c.name==='rimari_survey_access');
+  expect(cookie.httpOnly).toBe(true);expect(cookie.secure).toBe(true);expect(cookie.sameSite).toBe('Lax');
+  expect(cookie.value).not.toContain(process.env.SURVEY_PASSWORD);
+});
+
+test('QR invitations are bound to the event and revoked by password rotation',async()=>{
+  const {issueSurveyInvite,hasSurveyInvite}=await import('../server/survey-access.js');
+  const env={SESSION_SECRET:'local-test-session-key-with-at-least-32-characters',SURVEY_PASSWORD:'qr-test-password'};
+  const token=await issueSurveyInvite(env,'rimari_first');
+  const url=new URL('https://survey.example/?e=rimari_first&invite='+token);
+  expect(await hasSurveyInvite(url,env)).toBe(true);
+  expect(await hasSurveyInvite(url,{...env,SURVEY_PASSWORD:'changed-password'})).toBe(false);
+  url.searchParams.set('e','other_event');expect(await hasSurveyInvite(url,env)).toBe(false);
+  url.searchParams.set('invite','forged');expect(await hasSurveyInvite(url,env)).toBe(false);
+});

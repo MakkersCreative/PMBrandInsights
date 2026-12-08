@@ -10,7 +10,7 @@ test('rep handoff loads without survey access, displays event QR, and opens a re
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.locator('#showQR').click();
  await expect(page.getByRole('dialog')).toBeVisible();
- await expect(page.locator('#surveyLink')).toHaveAttribute('href',/\/\?e=rimari_first$/);
+ await expect(page.locator('#surveyLink')).toHaveAttribute('href',/\/\?e=rimari_first(?:&invite=[a-f0-9]{64})?$/);
  expect(await page.locator('#qr').evaluate(c=>c.width)).toBeGreaterThan(300);
  await page.screenshot({path:'screenshots/rep-qr.png'});
  await page.locator('#closeQR').click();await expect(page.getByRole('dialog')).not.toBeVisible();

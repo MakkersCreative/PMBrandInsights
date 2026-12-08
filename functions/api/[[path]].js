@@ -1,4 +1,4 @@
-import { SURVEY_COOKIE, SURVEY_MAX_AGE, issueSurveyToken, hasSurveyAccess } from '../../server/survey-access.js';
+import { SURVEY_COOKIE, SURVEY_MAX_AGE, issueSurveyToken, hasSurveyAccess, issueSurveyInvite } from '../../server/survey-access.js';
 const BRAND = "rimari";
 const BASE = "https://rimaritequila.proofandmarket.com";
 const COOKIE = "rimari_session";
@@ -173,9 +173,9 @@ async function limit(request, env, bucket, max, increment = true) {
   }
   if (count > max) throw Object.assign(new Error("Too many requests. Try again later."), { status: 429, retryAfter: Math.max(1, Math.ceil((window + 1) * 3600 - Date.now() / 1000)) });
 }
-function publicEvent(e) {
+async function publicEvent(e,env) {
   return e
-    ? { id: e.id, name: e.name, date: e.date, venue: e.venue, url: e.url }
+    ? { id: e.id, name: e.name, date: e.date, venue: e.venue, url: e.url, survey_invite: await issueSurveyInvite(env,e.id) }
     : null;
 }
 async function current(env) {
@@ -284,12 +284,12 @@ export async function onRequest({ request, env, waitUntil }) {
       const eventId=url.searchParams.get("e");
       const event=eventId ? await env.DB.prepare("SELECT * FROM events WHERE brand_id=? AND id=?").bind(BRAND,id(eventId)).first() : await current(env);
       if(!event) fail(404,"Event not found");
-      return json(publicEvent(event));
+      return json(await publicEvent(event,env));
     }
     // Defense in depth if this API is invoked without the Pages middleware.
     if (!path.startsWith('/api/admin/') && !(await hasSurveyAccess(request,env))) fail(401,"Survey password required");
     if (path === "/api/config" && method === "GET")
-      return json(publicEvent(await current(env)));
+      return json(await publicEvent(await current(env),env));
     const match = path.match(/^\/api\/events\/([^/]+)$/);
     if (match && method === "GET") {
       const event = await env.DB.prepare(
@@ -298,7 +298,7 @@ export async function onRequest({ request, env, waitUntil }) {
         .bind(BRAND, id(match[1]))
         .first();
       if (!event) fail(404, "Event not found");
-      return json(publicEvent(event));
+      return json(await publicEvent(event,env));
     }
     if (path === "/api/admin/login" && method === "POST") {
       await limit(request, env, "login-failed", 10, false);
@@ -348,7 +348,7 @@ export async function onRequest({ request, env, waitUntil }) {
         )
           .bind(BRAND)
           .all();
-        return json(r.results.map(publicEvent));
+        return json(await Promise.all(r.results.map(e=>publicEvent(e,env))));
       }
       if (path === "/api/admin/events" && method === "POST") {
         const b = await input(request);
@@ -383,7 +383,7 @@ export async function onRequest({ request, env, waitUntil }) {
           .run();
         return json({ id: eventId, name, date, venue, url: link }, 201);
       }
-      if (path === "/api/admin/config" && method === "GET") return json(publicEvent(await current(env)));
+      if (path === "/api/admin/config" && method === "GET") return json(await publicEvent(await current(env),env));
       if (path === "/api/admin/config" && method === "PUT") {
         const b = await input(request),
           eventId = id(b.current_event);

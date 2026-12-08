@@ -24,3 +24,16 @@ export async function hasSurveyAccess(request,env) {
   let diff=0;for(let i=0;i<expected.length;i++) diff|=expected.charCodeAt(i)^parts[1].charCodeAt(i);
   return diff===0;
 }
+
+// A QR invitation grants survey access only. It never carries a password or an admin session.
+// Changing the survey password revokes previously shared invitations.
+export async function issueSurveyInvite(env,eventId) {
+  return env.SURVEY_PASSWORD ? signature(env,'invite:'+eventId) : '';
+}
+export async function hasSurveyInvite(url,env) {
+  const eventId=url.searchParams.get('e'),token=url.searchParams.get('invite');
+  if(!eventId || !/^[a-zA-Z0-9_-]{1,100}$/.test(eventId) || !token || !/^[a-f0-9]{64}$/.test(token))return false;
+  const expected=await issueSurveyInvite(env,eventId);
+  let diff=expected.length^token.length;for(let i=0;i<expected.length;i++)diff|=expected.charCodeAt(i)^token.charCodeAt(i);
+  return diff===0;
+}

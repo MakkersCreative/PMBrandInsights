@@ -11,7 +11,7 @@ async function load(){
  const event=await api('/api/rep/event'+(e?'?e='+encodeURIComponent(e):''));
  eventName=event.name||'Rimari Tasting';
  $('eventInfo').textContent=[eventName,event.venue,event.date?new Date(event.date+'T12:00:00').toLocaleDateString(undefined,{month:'long',day:'numeric'}):''].filter(Boolean).join(' · ');
- const url=new URL('/',location.origin);url.searchParams.set('e',event.id);surveyURL=url.href;
+ const url=new URL('/',location.origin);url.searchParams.set('e',event.id);if(event.survey_invite)url.searchParams.set('invite',event.survey_invite);surveyURL=url.href;
  const dashboard=new URL('/admin/rep',location.origin);dashboard.searchParams.set('e',event.id);$('dashboard').href=dashboard.href;$('dashboard').removeAttribute('aria-disabled');$('showQR').disabled=false;
  $('surveyLink').href=surveyURL;
  const q=qrcode(0,'M');q.addData(surveyURL);q.make();const n=q.getModuleCount(),scale=12,margin=4,canvas=$('qr');canvas.width=canvas.height=(n+margin*2)*scale;const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#000';for(let row=0;row<n;row++)for(let col=0;col<n;col++)if(q.isDark(row,col))ctx.fillRect((col+margin)*scale,(row+margin)*scale,scale,scale);
