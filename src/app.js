@@ -1,3 +1,5 @@
+import {salesDashboard} from "./sales.js";
+import "./sales.css";
 import brand from "./brands/rimari.json";
 const QUESTIONS = brand.questions;
 import { qrcode } from "./qr.js";
@@ -1061,6 +1063,7 @@ async function boot(session) {
     c.append(list);return c;
   }
 
+  let salesUI = null;
   /* Main render */
   function renderReport() {
     if ($r("report").hidden) return;
@@ -1145,6 +1148,12 @@ async function boot(session) {
           venue: evRec.venue || (isCurrent ? TRACK.eventVenue : ""),
         };
     LAST_META = evMeta;
+    if(route === "admin" && !rpSample) {
+      salesUI ||= salesDashboard({report:$r("report"),body,canManage:CAN_MANAGE,qr:paintQR,surveyLink:eventLink,presentEvent:openDeck});
+      salesUI.update(evMeta,list);
+      const shareNav=host.querySelector('.admin-nav a[href="/admin/card"]');
+      if(shareNav){shareNav.textContent='Create QR Code';shareNav.onclick=e=>{e.preventDefault();salesUI.chooseQR();};}
+    }
     $r("rpTitle").textContent = evMeta.name;
     const metaBits = [fmtDate(evMeta.date), evMeta.venue].filter(Boolean);
     $r("rpMeta").textContent = metaBits.length
@@ -1631,6 +1640,8 @@ async function boot(session) {
   const DECK_CSS = `
 .dk-slide{width:1280px;height:720px;box-sizing:border-box;background:#fff;color:#1D1D1F;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter","Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased;padding:64px 72px;position:relative;overflow:hidden;display:flex;flex-direction:column;letter-spacing:-.01em}
 .dk-slide *{box-sizing:border-box}
+.dk-sales .dk-title{font-size:44px;max-width:850px;overflow-wrap:anywhere}
+.dk-sales .dk-stat .v{font-size:56px}
 .dk-top{display:flex;justify-content:space-between;align-items:flex-start}
 .dk-eyebrow{font-size:15px;font-weight:600;color:#B97A3E;letter-spacing:0}
 .dk-brand{display:flex;flex-direction:column;align-items:center;gap:10px;flex-shrink:0;min-width:160px;font-size:13px;font-weight:600;letter-spacing:.16em;color:#6E6E73}\n.dk-brand-mark{display:block;width:64px;height:58px;color:#B97A3E}
@@ -1824,15 +1835,17 @@ async function boot(session) {
     deckSlides = [],
     deckMeta = null,
     deckSample = false;
-  function openDeck() {
+  function openDeck(extraSlides = []) {
+    if(!Array.isArray(extraSlides))extraSlides=[];
     const list = currentList();
-    if (!list.length) {
+    if (!list.length && !extraSlides.length) {
       toast("No guests yet to present");
       return;
     }
     deckMeta = LAST_META || { name: "Tasting results" };
     deckSample = rpSample;
-    deckSlides = deckHTML(list, deckMeta, deckSample);
+    deckSlides = [...(list.length ? deckHTML(list,deckMeta,deckSample) : []),...extraSlides];
+    deckSlides=deckSlides.map((slide,i)=>slide.replace(/<span>\d+ of 2<\/span>/,`<span>${i+1} of ${deckSlides.length}</span>`));
     deckIdx = 0;
     let ov = $r("deck");
     if (!ov) {

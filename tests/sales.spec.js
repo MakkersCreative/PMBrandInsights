@@ -1,0 +1,63 @@
+import {test,expect} from '@playwright/test';
+const adminPassword=process.env.ADMIN_PASSWORD||'local-smoke-test-password';
+const viewerPassword=process.env.VIEWER_PASSWORD||'local-viewer-test-password';
+const saleId=()=>crypto.randomUUID().replaceAll('-','');
+test('event sales separate purchase locations, freeze prices, prevent duplicates, and support exports and slides',async({page,request,browser})=>{
+ await request.post('/api/admin/login',{data:{password:adminPassword}});
+ const event='rimari_sales_test';
+ expect((await request.post('/api/admin/events',{data:{id:event,name:'Rimari Sales Test',date:'2026-12-09',venue:'Atlanta',url:'https://rimaritequila.proofandmarket.com'}})).status()).toBe(201);
+ expect((await request.put('/api/admin/sales/prices?event='+event,{data:{cocktail:1500,blanco:4000,reposado:4500,pour:1200}})).status()).toBe(200);
+ const access=await(await request.post('/api/admin/sales/access?event='+event,{data:{}})).json();const headers={'X-Staff-Token':access.token};
+ const sale={id:saleId(),product:'blanco',quantity:2,tasted:true,channel:'off_premise'};
+ expect((await request.post('/api/staff/sales',{headers,data:sale})).status()).toBe(201);
+ expect((await request.post('/api/staff/sales',{headers,data:sale})).status()).toBe(201);
+ expect((await request.post('/api/staff/sales',{headers,data:{...sale,channel:'on_premise'}})).status()).toBe(409);
+ expect((await request.post('/api/staff/sales',{headers,data:{...sale,id:saleId(),product:'cocktail'}})).status()).toBe(400);
+ expect((await request.post('/api/staff/sales',{headers,data:{...sale,id:saleId(),channel:'unknown'}})).status()).toBe(400);
+ expect((await request.post('/api/staff/sales',{headers,data:{...sale,id:saleId(),quantity:100}})).status()).toBe(400);
+ expect((await request.get('/api/staff/event')).status()).toBe(403);
+ await request.put('/api/admin/sales/prices?event='+event,{data:{cocktail:1600,blanco:5000,reposado:4500,pour:1200}});
+ let data=await(await request.get('/api/admin/sales?event='+event)).json();expect(data.rows).toHaveLength(1);expect(data.rows[0].unit_cents).toBe(4000);
+ await page.goto('/sales/#token='+encodeURIComponent(access.token));
+ await expect(page.getByRole('heading',{name:'Rimari Sales Test',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Cocktail',exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Bar / restaurant',exact:true}).click();
+ await page.getByRole('button',{name:'Neat pour',exact:true}).click();await page.getByLabel('Quantity',{exact:true}).fill('2');
+ let loseAck=true;
+ await page.route('**/api/staff/sales',async route=>{if(loseAck){loseAck=false;await route.fetch();await route.fulfill({status:503,json:{error:'Lost acknowledgement'}});}else await route.continue();});
+ await page.getByRole('button',{name:'Record Sale',exact:true}).click();await expect(page.getByRole('button',{name:'Retry unsaved sale'})).toBeVisible();
+ await page.reload();await page.getByRole('button',{name:'Retry unsaved sale'}).click();await expect(page.locator('.sales-status')).toContainText('recorded');
+ data=await(await request.get('/api/admin/sales?event='+event)).json();expect(data.rows).toHaveLength(2);expect(data.rows.find(r=>r.product==='pour').channel).toBe('on_premise');
+ await page.getByRole('button',{name:'Undo last sale'}).click();await expect(page.locator('.sales-status')).toContainText('removed');
+ await page.getByRole('button',{name:'Bar / restaurant',exact:true}).click();await page.getByRole('button',{name:'Cocktail',exact:true}).click();await page.getByRole('button',{name:'Record Sale',exact:true}).click();await expect(page.locator('.sales-status')).toContainText('recorded');
+ for(const width of [320,430]){await page.setViewportSize({width,height:932});expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);}
+ await page.screenshot({path:'screenshots/rimari-sales-counter.png',fullPage:true});await page.emulateMedia({colorScheme:'dark'});await page.screenshot({path:'screenshots/rimari-sales-counter-dark.png',fullPage:true});await page.emulateMedia({colorScheme:'light'});
+ await page.goto('/admin');await page.locator('#password').fill(adminPassword);await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await page.getByLabel('View Events',{exact:true}).selectOption(event);await page.getByRole('button',{name:'Event Sales',exact:true}).click();
+ await expect(page.locator('.sales-panel')).toContainText('$96.00');await expect(page.locator('.sales-channel-summary')).toContainText('Off-premise');await expect(page.locator('.sales-channel-summary')).toContainText('On-premise');
+ for(const width of [320,430]){await page.setViewportSize({width,height:932});expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);}
+ await page.screenshot({path:'screenshots/rimari-event-sales.png',fullPage:true});
+ const download=page.waitForEvent('download');await page.locator('#salesCsvBtn').click();const csv=await download;expect(csv.suggestedFilename()).toContain(event);
+ await page.locator('#salesPresentBtn').click();await expect(page.locator('#deckScale')).toContainText('Off-premise units');await page.setViewportSize({width:1440,height:1000});await page.screenshot({path:'screenshots/rimari-sales-presentation.png'});expect(await page.locator('#deckScale .dk-slide').evaluate(s=>s.querySelector('p').getBoundingClientRect().bottom<s.querySelector('.dk-foot').getBoundingClientRect().top)).toBe(true);await page.setViewportSize({width:430,height:932});await page.getByRole('button',{name:'Close presentation',exact:true}).click();
+ await page.getByRole('link',{name:'Create QR Code',exact:true}).click();await page.getByRole('button',{name:'Staff Sales Counter · Staff only'}).click();await expect(page.locator('dialog canvas')).toBeVisible();await page.getByRole('button',{name:'Close',exact:true}).click();
+ await page.getByRole('button',{name:'Customer Feedback',exact:true}).click();await expect(page.locator('#rpBody')).toBeVisible();
+ const viewer=await browser.newContext();expect((await viewer.request.get('/api/admin/sales?event='+event)).status()).toBe(401);
+ await viewer.request.post('/api/admin/login',{data:{password:viewerPassword}});
+ expect((await viewer.request.get('/api/admin/sales?event='+event)).status()).toBe(200);
+ expect((await viewer.request.post('/api/admin/sales/access?event='+event,{data:{}})).status()).toBe(200);
+ expect((await viewer.request.post('/api/admin/sales/access?event='+event,{data:{reset:true}})).status()).toBe(403);
+ expect((await viewer.request.put('/api/admin/sales/prices?event='+event,{data:{cocktail:100,blanco:100,reposado:100,pour:100}})).status()).toBe(403);
+ const rep=await viewer.newPage();await rep.goto('/admin/rep?e='+event);await rep.getByRole('button',{name:'Event Sales',exact:true}).click();await expect(rep.locator('#salesCsvBtn')).toBeVisible();await expect(rep.getByRole('button',{name:'Set event prices'})).toHaveCount(0);
+ await request.post('/api/admin/sales/access?event='+event,{data:{reset:true}});expect((await request.post('/api/staff/sales',{headers,data:{...sale,id:saleId()}})).status()).toBe(403);
+ await viewer.close();
+});
+
+test('third handoff button signs the rep in before recording sales, independent of the guest gate',async({page})=>{
+ await page.goto('/rep/?e=rimari_first');await expect(page.locator('#recordSales')).toHaveAttribute('href',/\/sales\/\?e=rimari_first$/);await page.locator('#recordSales').click();
+ await expect(page.getByRole('heading',{name:'Every pour. Every purchase.'})).toBeVisible();
+ await page.getByLabel('Rep password',{exact:true}).fill(viewerPassword);await page.getByRole('button',{name:'Open Sales Counter',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Record Sale',exact:true})).toBeVisible();
+ expect((await page.request.get('/api/admin/session')).status()).toBe(200);
+ expect(new URL(page.url()).hash).toContain('token=');
+ await page.screenshot({path:'screenshots/rimari-rep-three-actions.png',fullPage:true});
+});

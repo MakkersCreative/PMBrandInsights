@@ -147,3 +147,15 @@ Share `/rep/` (or `/rep/?e=EVENT_ID` to pin an event). It uses the survey backgr
 Reps sign in with the view-only password provided separately. They can view live results, share the dashboard link, export an anonymized results CSV, and present/download/share insight slides. Names, emails, phone numbers, and free-text contact details remain excluded from view-only exports. Event editing and admin writes remain blocked. The rep login accepts only the view-only password. QR Codes carry a signed survey-only invitation: guests scan and open the survey without entering a password. Direct survey URLs still require the survey password. The invitation never embeds the password or grants dashboard access; changing the survey password invalidates previously issued QR invitations, so regenerate and reshare codes after changing it.
 
 Use the full dashboard to update the active event before a tasting; the handoff shows the configured event date. No admin button is included on the handoff.
+
+## Event sales and the rep counter
+
+The dashboard now includes **Customer Feedback** and **Event Sales** views. The sales view mirrors Rotundo's quantities, duplicate-safe recording, Undo, optional event prices, timestamped history, CSV export, and presentation/download/share flow. It also separates **Off-premise** (liquor store/bottle shop bottles) and **On-premise** (restaurant/bar bottles, cocktails, or neat pours). Sales are manual staff entries, not payment processing or POS-confirmed transactions. Estimated retail value is not brand revenue.
+
+The third button on `/rep/`, **Record Sales**, opens `/sales/?e=EVENT_ID`. It requires an existing dashboard session or the rep password. Reps can record purchases and export/present sales results. Admins alone can change event prices or reset staff access. Prices are optional and apply only to future sales; previously recorded prices remain unchanged. Unpriced units are identified rather than silently treated as complete revenue.
+
+A staff link/QR grants only the event counter for seven days, keeps its token in the URL fragment, and cannot read dashboard contacts or edit event settings. Admins can create/reset staff links from **Create QR Code**. Resetting invalidates previous staff links. Guest survey QR access and both dashboard passwords remain unchanged by this release.
+
+An unresolved sale is retained in session storage with its original request ID. Retry reuses that ID, including after a reload, to avoid counting twice after a lost response. Undo applies to the same event/access version within two minutes and preserves the entry as voided for the audit export.
+
+Before deploying: apply `migrations/0003_event_sales.sql` to the Rimari D1 database with `wrangler d1 migrations apply rimari-survey --remote`, then deploy the build. This creates new tables and does not alter guest survey responses. Run `npm test` and the gated rep/QR tests before release. No real or sample sales are written to production during verification.
