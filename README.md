@@ -150,12 +150,20 @@ Use the full dashboard to update the active event before a tasting; the handoff 
 
 ## Event sales and the rep counter
 
-The dashboard now includes **Customer Feedback** and **Event Sales** views. The sales view mirrors Rotundo's quantities, duplicate-safe recording, Undo, optional event prices, timestamped history, CSV export, and presentation/download/share flow. It also separates **Off-premise** (liquor store/bottle shop bottles) and **On-premise** (restaurant/bar bottles, cocktails, or neat pours). Sales are manual staff entries, not payment processing or POS-confirmed transactions. Estimated retail value is not brand revenue.
+The dashboard now includes **Customer Feedback** and **Event Sales** views. The sales view mirrors Rotundo's quantities, duplicate-safe recording, Undo, optional event prices, timestamped history, CSV export, and presentation/download/share flow. It also separates **Off-premise** (liquor store/bottle shop bottles) and **On-premise** (restaurant/bar Blanco or Reposado, followed by cocktail or neat pour). Sales are manual staff entries, not payment processing or POS-confirmed transactions. Estimated retail value is not brand revenue.
 
-The third button on `/rep/`, **Record Sales**, opens `/sales/?e=EVENT_ID`. It requires an existing dashboard session or the rep password. Reps can record purchases and export/present sales results. Admins alone can change event prices or reset staff access. Prices are optional and apply only to future sales; previously recorded prices remain unchanged. Unpriced units are identified rather than silently treated as complete revenue.
+The third button on `/rep/`, **Record Sales**, opens `/sales/?e=EVENT_ID`. It requires an existing dashboard session or the rep password. Reps can record purchases and export/present sales results. Reps can set store bottle prices. Admins alone can reset staff access. Prices are optional and apply only to future sales; previously recorded prices remain unchanged. Unpriced units are identified rather than silently treated as complete revenue.
 
 A staff link/QR grants only the event counter for seven days, keeps its token in the URL fragment, and cannot read dashboard contacts or edit event settings. Admins can create/reset staff links from **Create QR Code**. Resetting invalidates previous staff links. Guest survey QR access and both dashboard passwords remain unchanged by this release.
 
 An unresolved sale is retained in session storage with its original request ID. Retry reuses that ID, including after a reload, to avoid counting twice after a lost response. Undo applies to the same event/access version within two minutes and preserves the entry as voided for the audit export.
 
 Before deploying: apply `migrations/0003_event_sales.sql` to the Rimari D1 database with `wrangler d1 migrations apply rimari-survey --remote`, then deploy the build. This creates new tables and does not alter guest survey responses. Run `npm test` and the gated rep/QR tests before release. No real or sample sales are written to production during verification.
+
+### Bottle pricing and drink expressions
+
+Apply migration `0004_sales_expression.sql` before deploying the expression update. It adds a nullable expression field and backfills existing bottle entries from their known product. Earlier drinks remain `Not Recorded`; they are never assigned a guessed expression. Historical recorded prices and transactions remain intact.
+
+Reps select **Bar / Restaurant → Blanco or Reposado → Cocktail or Neat Pour**. Every new drink requires an expression and serving type. Drink prices are neither requested nor included in retail sales value. Staff tokens and authenticated reps may set **Blanco Bottle Price** and **Reposado Bottle Price** for the event. Only those two price fields are accepted. The shelf price before tax is captured on each future store sale; later changes never reprice earlier entries. Unpriced bottles remain counted but are explicitly excluded from retail value. Values from earlier on-premise entries are preserved in storage but excluded from current bottle retail totals.
+
+CSV and presentation outputs include expressions and bottle-only retail value. The dashboard also shows cocktail and neat-pour counts for each expression. All action buttons use title case. This separates consumer retail spend from brand revenue and avoids estimating revenue from variable cocktail or pour pricing.

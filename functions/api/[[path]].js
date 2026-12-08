@@ -575,6 +575,17 @@ async function accessVersion(env,event) {
  await env.DB.prepare("INSERT OR IGNORE INTO sales_access(brand_id,event_id) VALUES(?,?)").bind(BRAND,event).run();
  return (await env.DB.prepare("SELECT version FROM sales_access WHERE brand_id=? AND event_id=?").bind(BRAND,event).first()).version;
 }
+async function bottlePrices(env,event) {
+ const prices=await env.DB.prepare("SELECT blanco,reposado FROM sales_prices WHERE brand_id=? AND event_id=?").bind(BRAND,event).first();
+ return prices||{blanco:null,reposado:null};
+}
+async function saveBottlePrices(request,env,event) {
+ const b=await input(request);
+ if(Object.keys(b).some(k=>!["blanco","reposado"].includes(k)))fail(400,"Only bottle prices can be set");
+ const values=["blanco","reposado"].map(k=>{const v=b[k];if(v!==null&&(!Number.isInteger(v)||v<0||v>1000000))fail(400,"Invalid bottle price");return v;});
+ await env.DB.prepare("INSERT INTO sales_prices(brand_id,event_id,blanco,reposado) VALUES(?,?,?,?) ON CONFLICT(brand_id,event_id) DO UPDATE SET blanco=excluded.blanco,reposado=excluded.reposado").bind(BRAND,event,...values).run();
+ return json({ok:true});
+}
 async function adminSales(request,env,url,path,method,role) {
  const event=id(url.searchParams.get("event")); await salesEvent(env,event);
  if(path==="/api/admin/sales/access" && method==="POST") {
@@ -585,16 +596,10 @@ async function adminSales(request,env,url,path,method,role) {
   const payload=event+":"+version+":"+expiry;
   return json({token:payload+":"+await sign(env,"staff:"+payload),expires_at:new Date(expiry).toISOString()});
  }
- if(path==="/api/admin/sales/prices" && method==="PUT") {
-  if(role!=="admin")fail(403,"Admin access required");
-  const b=await input(request),v=["cocktail","blanco","reposado","pour"].map(k=>{const x=b[k];if(x!==null && (!Number.isInteger(x)||x<0||x>1000000))fail(400,"Invalid price");return x;});
-  await env.DB.prepare("INSERT INTO sales_prices VALUES(?,?,?,?,?,?) ON CONFLICT(brand_id,event_id) DO UPDATE SET cocktail=excluded.cocktail,blanco=excluded.blanco,reposado=excluded.reposado,pour=excluded.pour").bind(BRAND,event,...v).run();
-  return json({ok:true});
- }
+ if(path==="/api/admin/sales/prices" && method==="PUT") return await saveBottlePrices(request,env,event);
  if(path==="/api/admin/sales" && method==="GET") {
-  const rows=await env.DB.prepare("SELECT id,product,quantity,tasted,unit_cents,created_at,voided_at,channel FROM event_sales WHERE brand_id=? AND event_id=? ORDER BY created_at DESC").bind(BRAND,event).all();
-  const prices=await env.DB.prepare("SELECT cocktail,blanco,reposado,pour FROM sales_prices WHERE brand_id=? AND event_id=?").bind(BRAND,event).first();
-  return json({rows:rows.results,prices:prices||{cocktail:null,blanco:null,reposado:null,pour:null}});
+  const rows=await env.DB.prepare("SELECT id,product,quantity,tasted,unit_cents,created_at,voided_at,channel,expression FROM event_sales WHERE brand_id=? AND event_id=? ORDER BY created_at DESC").bind(BRAND,event).all();
+  return json({rows:rows.results,prices:await bottlePrices(env,event)});
  }
  fail(404,"Not found");
 }
@@ -607,16 +612,23 @@ async function staffSales(request,env,url,path,method) {
  if(!await equal(sig,await sign(env,"staff:"+event+":"+ver+":"+exp)))fail(403,"Invalid staff link");
  const e=await salesEvent(env,event);
  if(Number(ver)!==await accessVersion(env,event))fail(403,"This staff link was reset. Ask for the new QR code.");
- if(path==="/api/staff/event" && method==="GET")return json(await publicEvent(e,env));
+ if(path==="/api/staff/event" && method==="GET")return json({...await publicEvent(e,env),prices:await bottlePrices(env,event)});
+ if(path==="/api/staff/prices" && method==="PUT")return await saveBottlePrices(request,env,event);
  if(path==="/api/staff/sales" && method==="POST") {
   await limit(request,env,"staff-sales",1200);
-  const b=await input(request),saleId=id(b.id), product=b.product,quantity=b.quantity,channel=b.channel;
-  if(!["off_premise","on_premise"].includes(channel) || (channel==="off_premise" && !["blanco","reposado"].includes(product)) || !["cocktail","blanco","reposado","pour"].includes(product)||!Number.isInteger(quantity)||quantity<1||quantity>99||typeof b.tasted!=="boolean")fail(400,"Invalid sale");
-  const prices=await env.DB.prepare("SELECT cocktail,blanco,reposado,pour FROM sales_prices WHERE brand_id=? AND event_id=?").bind(BRAND,event).first();
-  await env.DB.prepare("INSERT OR IGNORE INTO event_sales(id,brand_id,event_id,product,quantity,tasted,unit_cents,created_at,voided_at,access_version,channel) VALUES(?,?,?,?,?,?,?,?,NULL,?,?)").bind(saleId,BRAND,event,product,quantity,b.tasted?1:0,prices?.[product]??null,new Date().toISOString(),Number(ver),channel).run();
+  const b=await input(request),saleId=id(b.id), product=b.product,quantity=b.quantity,channel=b.channel,expression=channel==="off_premise"?product:b.expression;
+  // Replays of entries saved before this upgrade remain safe and retain their original data.
+  const previous=await env.DB.prepare("SELECT * FROM event_sales WHERE id=?").bind(saleId).first();
+  if(previous){
+    if(previous.brand_id!==BRAND||previous.event_id!==event||previous.channel!==channel||previous.product!==product||previous.quantity!==quantity||previous.tasted!==(b.tasted?1:0)||(previous.expression!==null && expression!==undefined && previous.expression!==expression))fail(409,"Sale identifier already used");
+    return json({ok:true,id:saleId,expression:previous.expression},201);
+  }
+  if(!["off_premise","on_premise"].includes(channel) || (channel==="off_premise" && !["blanco","reposado"].includes(product)) || (channel==="on_premise" && !["cocktail","pour"].includes(product)) || !["blanco","reposado"].includes(expression) || !["cocktail","blanco","reposado","pour"].includes(product)||!Number.isInteger(quantity)||quantity<1||quantity>99||typeof b.tasted!=="boolean")fail(400,"Invalid sale");
+  const prices=await bottlePrices(env,event);
+  await env.DB.prepare("INSERT OR IGNORE INTO event_sales(id,brand_id,event_id,product,quantity,tasted,unit_cents,created_at,voided_at,access_version,channel,expression) VALUES(?,?,?,?,?,?,?,?,NULL,?,?,?)").bind(saleId,BRAND,event,product,quantity,b.tasted?1:0,(channel==="off_premise"?prices[product]:null)??null,new Date().toISOString(),Number(ver),channel,expression).run();
   const saved=await env.DB.prepare("SELECT * FROM event_sales WHERE id=?").bind(saleId).first();
-  if(saved.brand_id!==BRAND||saved.event_id!==event||saved.channel!==channel||saved.product!==product||saved.quantity!==quantity||saved.tasted!==(b.tasted?1:0))fail(409,"Sale identifier already used");
-  return json({ok:true,id:saleId},201);
+  if(saved.brand_id!==BRAND||saved.event_id!==event||saved.channel!==channel||saved.expression!==expression||saved.product!==product||saved.quantity!==quantity||saved.tasted!==(b.tasted?1:0))fail(409,"Sale identifier already used");
+  return json({ok:true,id:saleId,expression:saved.expression},201);
  }
  if(path==="/api/staff/undo" && method==="POST") {
   const b=await input(request);

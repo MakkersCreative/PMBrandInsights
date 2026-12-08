@@ -23,7 +23,7 @@ async function start() {
   if (route !== "guest" && !session) {
     document.body.innerHTML =
       brand.symbols +
-      `<main class="login"><svg class="mark"><use href="#mark"/></svg><h1>Rimari</h1><p>Sign in to your event dashboard.</p><form id="login"><label for="password">Dashboard password</label><input id="password" type="password" autocomplete="current-password" required maxlength="512"><button class="btn">Sign in</button><p id="loginError" role="alert"></p></form></main>`;
+      `<main class="login"><svg class="mark"><use href="#mark"/></svg><h1>Rimari</h1><p>Sign In to your event dashboard.</p><form id="login"><label for="password">Dashboard password</label><input id="password" type="password" autocomplete="current-password" required maxlength="512"><button class="btn">Sign In</button><p id="loginError" role="alert"></p></form></main>`;
     document.getElementById("login").onsubmit = async (e) => {
       e.preventDefault();
       try {
@@ -84,11 +84,11 @@ async function boot(session) {
     const nav = document.createElement("nav");
     nav.className = "admin-nav";
     nav.innerHTML =
-      '<a href="/admin">Dashboard</a>' + (CAN_MANAGE ? '<a href="/admin/card" target="_blank">Share QR code</a>' : '<span class="tag">View-only access</span>') + '<div class="admin-nav-controls">' + (route === 'admin' ? '<button id="refreshDashboard" class="chip" type="button">Refresh</button>' : '') + '<button id="logout" class="chip">Log out</button></div>';
+      '<a href="/admin">Dashboard</a>' + (CAN_MANAGE ? '<a href="/admin/card" target="_blank">Share QR Code</a>' : '<span class="tag">View-only access</span>') + '<div class="admin-nav-controls">' + (route === 'admin' ? '<button id="refreshDashboard" class="chip" type="button">Refresh</button>' : '') + '<button id="logout" class="chip">Log Out</button></div>';
     if (!CAN_MANAGE) {
       nav.querySelector('a').textContent = 'Tasting home';
       nav.querySelector('a').href = '/rep/' + location.search;
-      const share=document.createElement('button');share.className='chip';share.textContent='Share results';
+      const share=document.createElement('button');share.className='chip';share.textContent='Share Results';
       share.onclick=async()=>{const url=new URL('/admin/rep',location.origin);const event=new URLSearchParams(location.search).get('e');if(event)url.searchParams.set('e',event);try{if(navigator.share)await navigator.share({title:'Rimari Insights',url:url.href});else{await navigator.clipboard.writeText(url.href);toast('Dashboard link copied. View-only password required.');}}catch(error){if(error.name!=='AbortError')toast('Could not share. Copy the dashboard link from your browser.');}};
       nav.querySelector('.admin-nav-controls').prepend(share);
     }
@@ -101,7 +101,7 @@ async function boot(session) {
   if (route === "card") {
     const btn = document.createElement("button");
     btn.className = "btn print-action";
-    btn.textContent = "Print QR code";
+    btn.textContent = "Print QR Code";
     btn.onclick = () => print();
     const actions = document.createElement("div");
     actions.className = "qr-sign-actions";
@@ -109,7 +109,7 @@ async function boot(session) {
     share.id = "shareQRSign";
     share.type = "button";
     share.className = "btn print-action";
-    share.textContent = "Share QR code";
+    share.textContent = "Share QR Code";
     share.disabled = true;
     actions.append(btn, share);
     host.append(actions);
@@ -363,7 +363,7 @@ async function boot(session) {
       btn = e.currentTarget;
     const ok = () => {
       btn.textContent = "Copied";
-      setTimeout(() => (btn.textContent = "Copy address"), 1600);
+      setTimeout(() => (btn.textContent = "Copy Address"), 1600);
     };
     const fallback = () => {
       const r = document.createRange();
@@ -372,7 +372,7 @@ async function boot(session) {
       s.removeAllRanges();
       s.addRange(r);
       btn.textContent = "Selected";
-      setTimeout(() => (btn.textContent = "Copy address"), 1600);
+      setTimeout(() => (btn.textContent = "Copy Address"), 1600);
     };
     try {
       navigator.clipboard.writeText(txt).then(ok, fallback);
@@ -595,7 +595,7 @@ async function boot(session) {
     dialog.className = "survey-share";
     dialog.id = "surveyShare";
     dialog.setAttribute("aria-labelledby", "surveyShareTitle");
-    dialog.innerHTML = '<button type="button" class="survey-share-close" aria-label="Close survey sharing">×</button><h2 id="surveyShareTitle">Share a little Rimari.</h2><p>Scan to open this survey on another phone.</p><canvas id="surveyShareQR" role="img" aria-label="QR code for this survey"></canvas><a id="surveyShareLink"></a><div class="survey-share-actions"><button type="button" class="btn" id="surveyShareSave">Save QR code</button><button type="button" class="btn ghost" id="surveyShareCopy">Copy link</button></div><p id="surveyShareStatus" role="status"></p>';
+    dialog.innerHTML = '<button type="button" class="survey-share-close" aria-label="Close survey sharing">×</button><h2 id="surveyShareTitle">Share a little Rimari.</h2><p>Scan to open this survey on another phone.</p><canvas id="surveyShareQR" role="img" aria-label="QR code for this survey"></canvas><a id="surveyShareLink"></a><div class="survey-share-actions"><button type="button" class="btn" id="surveyShareSave">Save QR Code</button><button type="button" class="btn ghost" id="surveyShareCopy">Copy Link</button></div><p id="surveyShareStatus" role="status"></p>';
     document.body.append(dialog);
     const trigger = $("surveyShareTrigger");
     let shareLink = "";
@@ -661,7 +661,7 @@ async function boot(session) {
       qrSignFile = new File([blob], "rimari-qr-code.png", {type:"image/png"});
       button.disabled = false;
     } catch {
-      if (generation === signGeneration) button.textContent = "Refresh to share";
+      if (generation === signGeneration) button.textContent = "Refresh To Share";
     }
   }
   if (route === "card") $("shareQRSign").addEventListener("click", async () => {
@@ -1117,7 +1117,7 @@ async function boot(session) {
             : "Open this page from your Claude account to see live results. You can preview the full report with sample data now.",
         ),
       );
-      const b = el("button", "btn send", "Preview with sample data");
+      const b = el("button", "btn send", "Preview With Sample Data");
       b.type = "button";
       b.addEventListener("click", () => {
         rpSample = true;
@@ -1193,7 +1193,7 @@ async function boot(session) {
       );
       const row = el("div", "btnrow");
       row.style.justifyContent = "center";
-      const b1 = el("button", "btn send", "Set up the event");
+      const b1 = el("button", "btn send", "Set Up The Event");
       b1.type = "button";
       b1.addEventListener("click", openEdit);
       if (CAN_MANAGE) row.append(b1);
@@ -1203,7 +1203,7 @@ async function boot(session) {
         n.querySelector("h3").textContent = "Ready for guests";
         n.querySelector("p").textContent =
           "Print the event QR code below. Every guest who scans it is filed under this event, and results show up here live.";
-        b1.textContent = "Edit event";
+        b1.textContent = "Edit Event";
         body.append(stockRequestCard(evMeta.id));
         if (CAN_MANAGE) body.append(qrCard(evMeta));
       }
@@ -1416,8 +1416,8 @@ async function boot(session) {
       const shown = rpShowAll || q ? rows : rows.slice(0, 8);
       more.hidden = !!q || rows.length <= 8;
       more.textContent = rpShowAll
-        ? "Show fewer"
-        : "Show all " + rows.length + " guests";
+        ? "Show Fewer"
+        : "Show All " + rows.length + " Guests";
       shown.forEach((x) => {
         const tr = el("tr");
         const td0 = el("td");
@@ -1557,14 +1557,14 @@ async function boot(session) {
     send.target = "_blank";
     send.rel = "noopener";
     send.innerHTML =
-      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg><span>Send thank you email</span>';
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg><span>Send Thank You Email</span>';
     send.addEventListener("click", (e) => {
       if (rpSample) {
         e.preventDefault();
         toast("Sample guests use example.com addresses, so nothing was sent");
       }
     });
-    const copy = el("button", "btn ghost", "Copy emails");
+    const copy = el("button", "btn ghost", "Copy Emails");
     copy.type = "button";
     copy.addEventListener("click", () => {
       const t = recipients().join(", ");
@@ -1631,7 +1631,7 @@ async function boot(session) {
     send.setAttribute("aria-disabled", to.length ? "false" : "true");
     const long = href.length > 1900;
     $r("fuHint").textContent = long
-      ? "That's a long list for one email link, and some mail apps cut it off. If your draft opens without everyone, use Copy emails and paste them into BCC."
+      ? "That's a long list for one email link, and some mail apps cut it off. If your draft opens without everyone, use Copy Emails and paste them into BCC."
       : "Opens your mail app with every guest in BCC, so nobody sees anyone else's address. Review, then press send.";
   }
 
@@ -1857,7 +1857,7 @@ async function boot(session) {
       ov.innerHTML =
         "<style>" +
         DECK_CSS +
-        '</style><div class="deck-bar"><span class="deck-ttl" id="deckTtl"></span><div class="deck-acts"><button type="button" class="deck-b" id="deckShare">Share slides</button><button type="button" class="deck-b" id="deckDl">Download slides</button><button type="button" class="deck-b" id="deckPrint">Print or save PDF</button><button type="button" class="deck-b deck-x" id="deckClose" aria-label="Close presentation">Done</button></div></div><div class="deck-stage" id="deckStage"><div class="deck-scale" id="deckScale"></div></div><div class="deck-nav"><button type="button" class="deck-arrow" id="deckPrev" aria-label="Previous slide">‹</button><span id="deckNum"></span><button type="button" class="deck-arrow" id="deckNext" aria-label="Next slide">›</button></div><div class="deck-print" id="deckPrintArea"></div>';
+        '</style><div class="deck-bar"><span class="deck-ttl" id="deckTtl"></span><div class="deck-acts"><button type="button" class="deck-b" id="deckShare">Share Slides</button><button type="button" class="deck-b" id="deckDl">Download Slides</button><button type="button" class="deck-b" id="deckPrint">Print Or Save PDF</button><button type="button" class="deck-b deck-x" id="deckClose" aria-label="Close Presentation">Done</button></div></div><div class="deck-stage" id="deckStage"><div class="deck-scale" id="deckScale"></div></div><div class="deck-nav"><button type="button" class="deck-arrow" id="deckPrev" aria-label="Previous Slide">‹</button><span id="deckNum"></span><button type="button" class="deck-arrow" id="deckNext" aria-label="Next Slide">›</button></div><div class="deck-print" id="deckPrintArea"></div>';
       document.body.append(ov);
       $r("deckPrev").addEventListener("click", () => goDeck(-1));
       $r("deckNext").addEventListener("click", () => goDeck(1));
@@ -1867,7 +1867,7 @@ async function boot(session) {
           window.print();
         } catch (_) {
           toast(
-            "Printing is blocked here. Use Download slides, then print that file.",
+            "Printing is blocked here. Use Download Slides, then print that file.",
           );
         }
       });
@@ -1942,12 +1942,12 @@ async function boot(session) {
       try {
         await navigator.share({ files: [file], title: (deckMeta.name || "Event") + " — Rimari recap" });
       } catch (error) {
-        if (error.name !== "AbortError") toast("Sharing was unavailable. Use Download slides or save a PDF.");
+        if (error.name !== "AbortError") toast("Sharing was unavailable. Use Download Slides or save a PDF.");
       }
       return;
     }
     await downloadDeck();
-    toast("Attach the downloaded slides to your message, or use Print or save PDF.");
+    toast("Attach the downloaded slides to your message, or use Print Or Save PDF.");
   }
   async function downloadDeck() {
     const file = deckFile();
@@ -2051,7 +2051,7 @@ async function boot(session) {
     const lk = el("div", "qrlink", link);
     right.append(lk);
     const row = el("div", "btnrow");
-    const card = el("button", "btn send", "Create QR code");
+    const card = el("button", "btn send", "Create QR Code");
     card.type = "button";
     card.addEventListener("click", () => {
       window.open(
@@ -2062,7 +2062,7 @@ async function boot(session) {
     });
     row.append(card);
     if (CAN_DL) {
-      const dl = el("button", "btn ghost", "Save image");
+      const dl = el("button", "btn ghost", "Save Image");
       dl.type = "button";
       dl.addEventListener("click", () => {
         const big = paintQR(document.createElement("canvas"), link, 24, 4);
@@ -2080,7 +2080,7 @@ async function boot(session) {
       });
       row.append(dl);
     }
-    const cp = el("button", "btn ghost", "Copy link");
+    const cp = el("button", "btn ghost", "Copy Link");
     cp.type = "button";
     cp.addEventListener("click", () => {
       try {

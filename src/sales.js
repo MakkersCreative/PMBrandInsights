@@ -1,51 +1,71 @@
 import {api,downloads} from './db.js';
 const node=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
-const button=(text,fn,cls='btn ghost')=>{const b=node('button',cls,text);b.type='button';b.onclick=fn;return b;};
+const button=(text,fn,cls='btn ghost')=>{const b=node('button',cls,text.replace(/\b[a-z]/g,c=>c.toUpperCase()));b.type='button';b.onclick=fn;return b;};
 const uid=()=>crypto.randomUUID().replaceAll('-','');
 const money=c=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(c/100);
-const names={blanco:'Blanco bottle',reposado:'Reposado bottle',cocktail:'Cocktail',pour:'Neat pour'};
+const names={blanco:'Blanco Bottle',reposado:'Reposado Bottle',cocktail:'Cocktail',pour:'Neat Pour'};
+const expressions={blanco:'Blanco',reposado:'Reposado'};
+const saleLabel=r=>r.channel==='on_premise'?(expressions[r.expression]||'Expression Not Recorded')+' · '+names[r.product]:names[r.product];
 const channels={off_premise:'Off-premise',on_premise:'On-premise'};
 function message(error){return error.status===409?'This entry conflicts with an existing sale. Refresh the counter before recording another.':error.status===403?'Staff access expired or reset. Ask the event manager for a new QR code.':'Couldn’t connect. Try again; a retry won’t count the sale twice.';}
+function bottlePriceForm(prices,onSave){
+ const form=node('form','sales-prices');form.append(node('h3',null,'Bottle Prices'),node('p','sub','Shelf price per bottle, before tax. Used only for store bottle sales. New prices apply to future entries.'));
+ for(const [key,name]of Object.entries(expressions)){const label=node('label',null,name+' Bottle Price'),input=node('input');input.name=key;input.type='number';input.inputMode='decimal';input.min='0';input.max='10000';input.step='0.01';input.placeholder='USD · Not Set';input.value=prices[key]==null?'':(prices[key]/100).toFixed(2);label.append(input);form.append(label);}
+ const save=button('Save Bottle Prices',()=>{},'btn sales-primary');save.type='submit';const notice=node('p','sales-price-status');notice.setAttribute('role','status');form.append(save,notice);
+ form.onsubmit=async e=>{e.preventDefault();save.disabled=true;notice.textContent='Saving…';try{const values={};for(const key of Object.keys(expressions)){const value=form.elements[key].value;values[key]=value===''?null:Math.round(Number(value)*100);}await onSave(values);notice.textContent='Bottle prices saved. Future store sales will use these prices.';}catch{notice.textContent='Couldn’t save bottle prices. Please try again.';}finally{save.disabled=false;}};
+ return form;
+}
 export async function staffCounter(token){
  document.body.replaceChildren();document.body.dataset.route='staff';
  const main=node('main','sales-counter');document.body.append(main);
- const back=node('a','sales-back','‹ Tasting home');back.href='/rep/';
+ const back=node('a','sales-back','‹ Tasting Home');back.href='/rep/';
  const title=node('h1',null,'Rimari'),meta=node('p','sub'),status=node('p','sales-status');status.setAttribute('role','status');
  main.append(back,node('p','sales-eyebrow','RIMARI · EVENT SALES'),title,meta);
  const req=(path,options={})=>api('/api/staff/'+path,{...options,headers:{'X-Staff-Token':token}});
  let event;
- try{event=await req('event');title.textContent=event.name;meta.textContent=[event.venue,event.date?new Date(event.date+'T12:00:00').toLocaleDateString(undefined,{month:'long',day:'numeric'}):''].filter(Boolean).join(' · ');back.href='/rep/?e='+encodeURIComponent(event.id);}catch(e){status.textContent=message(e);main.append(status,node('a','btn ghost','Open rep handoff'));main.lastChild.href='/rep/';return;}
+ try{event=await req('event');title.textContent=event.name;meta.textContent=[event.venue,event.date?new Date(event.date+'T12:00:00').toLocaleDateString(undefined,{month:'long',day:'numeric'}):''].filter(Boolean).join(' · ');back.href='/rep/?e='+encodeURIComponent(event.id);}catch(e){status.textContent=message(e);main.append(status,node('a','btn ghost','Open Rep Handoff'));main.lastChild.href='/rep/';return;}
  const key='rimari_sale_'+token;
- let channel=null,product='blanco',pending=null,busy=false,last=null;
- const channelGroup=node('div','sales-channels');channelGroup.setAttribute('role','group');channelGroup.setAttribute('aria-label','Purchase location');
- const products=node('div','sales-products');products.setAttribute('role','group');products.setAttribute('aria-label','Product');
- function chooseChannel(value){channel=value;if(channel==='off_premise'&&!['blanco','reposado'].includes(product))product='blanco';if(channel==='on_premise')product='cocktail';renderChoices();}
- for(const [value,label]of [['off_premise','Liquor store / bottle shop'],['on_premise','Bar / restaurant']]){const b=button(label,()=>chooseChannel(value));b.dataset.channel=value;channelGroup.append(b);}
- function renderChoices(){channelGroup.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.channel===channel)));products.replaceChildren();const action=main.querySelector('.sales-actions button');if(action)action.disabled=!channel;if(!channel){products.append(node('p','sub','Choose a purchase location above.'));return;}for(const [value,label]of Object.entries(names)){if(channel==='off_premise'&&!['blanco','reposado'].includes(value))continue;const b=button(label,()=>{product=value;renderChoices();});b.dataset.product=value;b.setAttribute('aria-pressed',String(product===value));products.append(b);}}
- renderChoices();
- const card=node('section','counter-card');card.append(node('h2',null,'Where was the purchase?'),channelGroup,node('h2',null,'What was purchased?'),products);
+ let channel=null,expression=null,product=null,pending=null,busy=false,last=null;
+ const card=node('section','counter-card');
+ const channelGroup=node('div','sales-channels');channelGroup.setAttribute('role','group');channelGroup.setAttribute('aria-label','Purchase Location');
+ const expressionGroup=node('div','sales-products');expressionGroup.setAttribute('role','group');expressionGroup.setAttribute('aria-label','Expression');
+ const servingSection=node('section','sales-serving'),servings=node('div','sales-products');servings.setAttribute('role','group');servings.setAttribute('aria-label','Serving Type');servingSection.append(node('h2',null,'How was it served?'),servings);
+ const expressionSection=node('section');expressionSection.append(node('h2',null,'Which Rimari?'),expressionGroup);
+ const priceSection=node('details','counter-prices');priceSection.append(node('summary',null,'Bottle Prices'));priceSection.open=event.prices?.blanco==null||event.prices?.reposado==null;
+ function ready(){return channel&&expression&&product;}
+ function sync(){
+  channelGroup.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.channel===channel)));
+  expressionSection.hidden=!channel;servingSection.hidden=channel!=='on_premise'||!expression;priceSection.hidden=channel!=='off_premise';
+  expressionGroup.replaceChildren();servings.replaceChildren();
+  for(const [value,name]of Object.entries(expressions)){const b=button(channel==='off_premise'?name+' Bottle':name,()=>{expression=value;product=channel==='off_premise'?value:null;sync();});b.setAttribute('aria-pressed',String(expression===value));expressionGroup.append(b);}
+  for(const [value,name]of [['cocktail','Cocktail'],['pour','Neat Pour']]){const b=button(name,()=>{product=value;sync();});b.setAttribute('aria-pressed',String(product===value));servings.append(b);}
+  const action=main.querySelector('.sales-actions button');if(action)action.disabled=busy||!ready();
+ }
+ for(const [value,name]of [['off_premise','Liquor Store / Bottle Shop'],['on_premise','Bar / Restaurant']]){const b=button(name,()=>{channel=value;expression=null;product=null;sync();});b.dataset.channel=value;channelGroup.append(b);}
  const qty=node('div','sales-quantity'),input=node('input');input.type='number';input.inputMode='numeric';input.min='1';input.max='99';input.value='1';input.setAttribute('aria-label','Quantity');
  const change=n=>{input.value=Math.min(99,Math.max(1,(Number(input.value)||1)+n));};
- const minus=button('−',()=>change(-1)),plus=button('+',()=>change(1));minus.setAttribute('aria-label','Decrease quantity');plus.setAttribute('aria-label','Increase quantity');qty.append(node('span',null,'Quantity'),minus,input,plus);
+ const minus=button('−',()=>change(-1)),plus=button('+',()=>change(1));minus.setAttribute('aria-label','Decrease Quantity');plus.setAttribute('aria-label','Increase Quantity');qty.append(node('span',null,'Quantity'),minus,input,plus);
  const actions=node('div','sales-actions');
- const undo=button('Undo last sale',async()=>{if(!last||busy)return;busy=true;undo.disabled=true;try{await req('undo',{method:'POST',body:{id:last}});status.textContent='Sale removed.';last=null;undo.hidden=true;}catch(e){status.textContent=e.status===409?'Undo is available for two minutes after recording.':message(e);}finally{busy=false;undo.disabled=false;}});undo.hidden=true;
- function disable(value){busy=value;main.querySelectorAll('button,input').forEach(b=>b.disabled=value);}
+ const undo=button('Undo Last Sale',async()=>{if(!last||busy)return;busy=true;undo.disabled=true;try{await req('undo',{method:'POST',body:{id:last}});status.textContent='Sale removed.';last=null;undo.hidden=true;}catch(e){status.textContent=e.status===409?'Undo is available for two minutes after recording.':message(e);}finally{busy=false;undo.disabled=false;}});undo.hidden=true;
+ function disable(value){busy=value;main.querySelectorAll('button,input').forEach(b=>b.disabled=value);if(!value){const action=actions.firstChild;if(action)action.disabled=!ready();}}
+ const priceForm=bottlePriceForm(event.prices||{},async values=>{disable(true);try{await req('prices',{method:'PUT',body:values});event.prices=values;}finally{disable(false);}});priceSection.append(priceForm);
  async function record(){
   if(busy)return;
-  if(!pending&&!channel){status.textContent='Choose where the purchase was made.';return;}
+  if(!pending&&!ready()){status.textContent='Choose the purchase location, expression, and serving type first.';return;}
   const quantity=Number(input.value);if(!Number.isInteger(quantity)||quantity<1||quantity>99){status.textContent='Choose a quantity from 1 to 99.';return;}
-  pending ||= {id:uid(),product,quantity,tasted:true,channel};
+  if(pending&&!pending.expression&&expression)pending.expression=expression;
+  pending ||= {id:uid(),product,expression,quantity,tasted:true,channel};
   try{sessionStorage.setItem(key,JSON.stringify(pending));}catch{}
   disable(true);status.textContent='Recording…';
-  try{await req('sales',{method:'POST',body:pending});last=pending.id;status.textContent=`${pending.quantity} × ${names[pending.product]} recorded.`;pending=null;try{sessionStorage.removeItem(key);}catch{}input.value='1';undo.hidden=false;}
+  try{const saved=await req('sales',{method:'POST',body:pending});last=pending.id;status.textContent=`${pending.quantity} × ${saleLabel({...pending,expression:saved.expression??null})} recorded.`;pending=null;try{sessionStorage.removeItem(key);}catch{}input.value='1';undo.hidden=false;}
   catch(e){status.textContent=message(e);}
   finally{disable(false);retry.hidden=!pending;actions.hidden=!!pending;undo.hidden=!!pending||!last;}
  }
- actions.append(button('Record Sale',record,'btn sales-primary'));actions.firstChild.disabled=!channel;
- const retry=button('Retry unsaved sale',record,'btn sales-primary');retry.hidden=true;
+ actions.append(button('Record Sale',record,'btn sales-primary'));actions.firstChild.disabled=true;
+ const retry=button('Retry Unsaved Sale',record,'btn sales-primary');retry.hidden=true;
  try{pending=JSON.parse(sessionStorage.getItem(key));}catch{}
- if(pending){channel=pending.channel;product=pending.product;input.value=pending.quantity;renderChoices();actions.hidden=true;retry.hidden=false;status.textContent='One sale is waiting to save. Retry it before recording another.';}
- card.append(qty,actions,retry,status,undo);main.append(card,node('p','counter-note','Record completed purchases only. Each entry is linked to this tasting. Undo is available for two minutes.'));
+ if(pending){channel=pending.channel;expression=pending.expression||(channel==='off_premise'?pending.product:null);product=pending.product;input.value=pending.quantity;actions.hidden=true;retry.hidden=false;status.textContent='One sale is waiting to save. Retry it before recording another.';}
+ card.append(node('h2',null,'Where was the purchase?'),channelGroup,expressionSection,servingSection,priceSection,qty,actions,retry,status,undo);main.append(card,node('p','counter-note','Record completed purchases only. Store bottles use the saved shelf price; bar and restaurant drinks are counted without prices. Undo is available for two minutes.'));sync();
 }
 export function salesDashboard({report,body,canManage,qr,surveyLink,presentEvent}){
  let mode='feedback',event=null,feedback=[],generation=0,data=null;
@@ -70,26 +90,29 @@ export function salesDashboard({report,body,canManage,qr,surveyLink,presentEvent
   try{const result=await api('/api/admin/sales?event='+encodeURIComponent(id));if(seq!==generation)return;data=result;updateVisibility();render();}
   catch(e){if(seq===generation)panel.replaceChildren(node('p','notice','Sales couldn’t be loaded. Check your connection.'),button('Try again',()=>load(true)));}finally{refreshing=false;}
  }
- function totals(){const rows=data.rows.filter(r=>!r.voided_at);return{rows,cocktails:rows.filter(r=>r.product==='cocktail').reduce((n,r)=>n+r.quantity,0),bottles:rows.filter(r=>['blanco','reposado'].includes(r.product)).reduce((n,r)=>n+r.quantity,0),tasted:rows.filter(r=>r.tasted).reduce((n,r)=>n+r.quantity,0),value:rows.reduce((n,r)=>n+(r.unit_cents||0)*r.quantity,0),unpriced:rows.filter(r=>r.unit_cents===null).reduce((n,r)=>n+r.quantity,0)};}
+ function totals(){
+  const rows=data.rows.filter(r=>!r.voided_at),store=rows.filter(r=>r.channel==='off_premise'),drinks=rows.filter(r=>r.channel==='on_premise');
+  const unpriced=store.filter(r=>r.unit_cents===null).reduce((n,r)=>n+r.quantity,0),bottles=store.reduce((n,r)=>n+r.quantity,0),value=store.reduce((n,r)=>n+(r.unit_cents||0)*r.quantity,0);
+  return {rows,store,drinks,bottles,value,unpriced,valueLabel:unpriced&&unpriced===bottles?'—':money(value),cocktails:drinks.filter(r=>r.product==='cocktail').reduce((n,r)=>n+r.quantity,0),pours:drinks.filter(r=>r.product==='pour').reduce((n,r)=>n+r.quantity,0),tasted:rows.filter(r=>r.tasted).reduce((n,r)=>n+r.quantity,0)};
+ }
  function render(){
   panel.replaceChildren();const t=totals(),kpis=node('div','kpis');
-  for(const [label,value] of [['Cocktails sold',t.cocktails],['Bottles sold',t.bottles],['Tasting-linked units',t.tasted],['Estimated retail sales',money(t.value)]]){const c=node('div','card');c.append(node('p','sub',label),node('h2',null,String(value)));kpis.append(c);}
-  panel.append(kpis,node('p','sub','Staff-recorded purchases. Tasting-linked units are included in total sales. Retail value is an estimate, not brand revenue.'+(t.unpriced?` ${t.unpriced} units have no price recorded.`:'')));
+  for(const [label,value] of [['Store Bottles Sold',t.bottles],['Cocktails Sold',t.cocktails],['Neat Pours Sold',t.pours],['Bottle Retail Sales',t.valueLabel]]){const c=node('div','card');c.append(node('p','sub',label),node('h2',null,String(value)));kpis.append(c);}
+  panel.append(kpis,node('p','sub','Store bottle value uses the shelf price recorded at the time of sale, before tax. Drinks are counted by expression and serving type, without prices. This is retail sales value, not brand revenue.'+(t.unpriced?` ${t.unpriced} store ${t.unpriced===1?'bottle has':'bottles have'} no recorded price and ${t.unpriced===1?'is':'are'} excluded from the value.`:'')));
   const split=node('div','sales-channel-summary');
-  for(const [channel,label]of Object.entries(channels)){const rows=t.rows.filter(r=>r.channel===channel),units=rows.reduce((n,r)=>n+r.quantity,0),value=rows.reduce((n,r)=>n+(r.unit_cents||0)*r.quantity,0);const c=node('div','card');c.append(node('h3',null,label),node('p','sales-channel-total',String(units)+' units'),node('p','sub',(channel==='off_premise'?'Liquor stores & bottle shops':'Restaurants & bars')+' · '+money(value)));split.append(c);}panel.append(split);
+  for(const [channel,label]of Object.entries(channels)){const rows=t.rows.filter(r=>r.channel===channel),units=rows.reduce((n,r)=>n+r.quantity,0),c=node('div','card');c.append(node('h3',null,label),node('p','sales-channel-total',String(units)+' units'),node('p','sub',channel==='off_premise'?'Liquor stores & bottle shops · '+t.valueLabel:'Restaurants & bars · Unit counts only'));split.append(c);}panel.append(split);
+  const breakdown=node('section','card sales-expression-summary');breakdown.append(node('h3',null,'On-Premise By Expression'));
+  const table=node('table');const head=node('tr');for(const label of ['Expression','Cocktails','Neat Pours'])head.append(node('th',null,label));const thead=node('thead');thead.append(head);table.append(thead);const tbody=node('tbody');
+  for(const [value,label]of [...Object.entries(expressions),[null,'Not Recorded']]){const rows=t.drinks.filter(r=>r.expression===value||(!r.expression&&value===null));if(value===null&&!rows.length)continue;const tr=node('tr');tr.append(node('th',null,label));for(const product of ['cocktail','pour'])tr.append(node('td',null,String(rows.filter(r=>r.product===product).reduce((n,r)=>n+r.quantity,0))));tbody.append(tr);}table.append(tbody);breakdown.append(table);panel.append(breakdown);
   const controls=node('div','btnrow');
   controls.append(button('Open Sales Counter',()=>openCounter()));
   const refresh=button('Refresh sales',()=>load(true),'btn ghost sales-refresh');
   panel.append(controls);
-  if(canManage){
-   const form=node('form','card sales-prices');form.append(node('h3',null,'Event prices'),node('p','sub','Optional · USD per unit. Prices apply to new sales; earlier entries keep their recorded price.'));
-   for(const [key,label] of Object.entries(names)){const l=node('label',null,label),i=node('input');i.name=key;i.type='number';i.min='0';i.max='10000';i.step='0.01';i.placeholder='Not set';i.value=data.prices[key]===null?'':data.prices[key]/100;l.append(i);form.append(l);}
-   const save=button('Save prices',()=>{});save.type='submit';const notice=node('p','sub');notice.setAttribute('role','status');form.append(save,notice);form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{const prices={};for(const key of Object.keys(names)){const v=form.elements[key].value;prices[key]=v===''?null:Math.round(Number(v)*100);}await api('/api/admin/sales/prices?event='+event.id,{method:'PUT',body:prices});notice.textContent='Prices saved';await load();form.closest('dialog')?.close();}catch{notice.textContent='Couldn’t save prices. Try again.';}finally{save.disabled=false;}};controls.append(button('Set event prices',()=>{const {content}=sheet('Set event prices');content.append(form);},'btn ghost sales-price-button'));
-  }
+  const prices=button('Set Bottle Prices',()=>{const {content}=sheet('Bottle Prices');content.append(bottlePriceForm(data.prices,async values=>{await api('/api/admin/sales/prices?event='+event.id,{method:'PUT',body:values});await load();}));},'btn ghost sales-price-button');controls.append(prices);
   controls.append(refresh);
   const recent=node('div','card sales-history');recent.append(node('h3',null,'Recent sales'));
   if(!t.rows.length)recent.append(node('p','sub','No sales recorded for this event yet.'));
-  for(const r of t.rows.slice(0,30)){const line=node('div','sales-line');line.append(node('strong',null,`${r.quantity} × ${names[r.product]}`),node('span','sub',`${channels[r.channel]} · ${r.tasted?'Tasting-linked':'No / Unsure'} · ${new Date(r.created_at).toLocaleString()}`));recent.append(line);}panel.append(recent);
+  for(const r of t.rows.slice(0,30)){const line=node('div','sales-line');line.append(node('strong',null,`${r.quantity} × ${saleLabel(r)}`),node('span','sub',`${channels[r.channel]} · ${r.tasted?'Tasting-linked':'No / Unsure'} · ${new Date(r.created_at).toLocaleString()}`));recent.append(line);}panel.append(recent);
  }
  async function access(reset=false){return api('/api/admin/sales/access?event='+event.id,{method:'POST',body:{reset}});}
  const staffURL=token=>location.origin+'/sales/#token='+encodeURIComponent(token);
@@ -105,13 +128,13 @@ export function salesDashboard({report,body,canManage,qr,surveyLink,presentEvent
    if(a)content.append(node('p','sub','Anyone with this QR can record sales for this event. Share with staff only.'),button('Reset staff access',async()=>{if(!confirm('Disable all existing staff QR codes for this event?'))return;await access(true);await showQR(type,content);}));
   }catch{content.replaceChildren(node('p','sub','Couldn’t create QR code. Try again.'));}
  }
- function exportCSV(){const header=['event_id','event_name','date','venue','sale_id','product','quantity','tasted_today','unit_price_usd','recorded_at','voided_at','purchase_location'];const rows=data.rows.map(r=>[event.id,event.name,event.date,event.venue,r.id,r.product,r.quantity,r.tasted?'Yes':'No / Unsure',r.unit_cents===null?'':(r.unit_cents/100).toFixed(2),r.created_at,r.voided_at||'',channels[r.channel]]);const csv=[header,...rows].map(r=>r.map(v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n');downloads.save({filename:`rimari-sales-${event.id}.csv`,data:new Blob([csv],{type:'text/csv;charset=utf-8'})});}
+ function exportCSV(){const header=['event_id','event_name','date','venue','sale_id','product','quantity','tasted_today','unit_price_usd','recorded_at','voided_at','purchase_location','expression'];const rows=data.rows.map(r=>[event.id,event.name,event.date,event.venue,r.id,r.product,r.quantity,r.tasted?'Yes':'No / Unsure',r.channel!=='off_premise'||r.unit_cents===null?'':(r.unit_cents/100).toFixed(2),r.created_at,r.voided_at||'',channels[r.channel],expressions[r.expression]||'Not Recorded']);const csv=[header,...rows].map(r=>r.map(v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n');downloads.save({filename:`rimari-sales-${event.id}.csv`,data:new Blob([csv],{type:'text/csv;charset=utf-8'})});}
  function present(){
   const t=totals(),escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const metrics=[['Cocktails sold',t.cocktails],['Bottles sold',t.bottles],['Off-premise units',t.rows.filter(r=>r.channel==='off_premise').reduce((n,r)=>n+r.quantity,0)],['On-premise units',t.rows.filter(r=>r.channel==='on_premise').reduce((n,r)=>n+r.quantity,0)],['Tasting-linked units',t.tasted],['Estimated retail sales',money(t.value)]];
+  const metrics=[['Store Bottles Sold',t.bottles],['Bottle Retail Sales',t.valueLabel],['Blanco Cocktails',t.drinks.filter(r=>r.expression==='blanco'&&r.product==='cocktail').reduce((n,r)=>n+r.quantity,0)],['Reposado Cocktails',t.drinks.filter(r=>r.expression==='reposado'&&r.product==='cocktail').reduce((n,r)=>n+r.quantity,0)],['Blanco Neat Pours',t.drinks.filter(r=>r.expression==='blanco'&&r.product==='pour').reduce((n,r)=>n+r.quantity,0)],['Reposado Neat Pours',t.drinks.filter(r=>r.expression==='reposado'&&r.product==='pour').reduce((n,r)=>n+r.quantity,0)]];
   const mark=document.getElementById('mark');
   const logo=mark?'<div class="dk-brand"><svg class="dk-brand-mark" viewBox="40 45 300 265" aria-hidden="true">'+mark.innerHTML+'</svg><span>TEQUILA RIMARI</span></div>':'';
-  const slide=`<section class="dk-slide dk-sales"><div class="dk-top"><div><div class="dk-eyebrow">Event sales · Staff recorded</div><div class="dk-title">${escape(event.name)}</div><div class="dk-meta">${escape([event.date,event.venue].filter(Boolean).join(' · '))}</div></div>${logo}</div><div class="dk-stats" style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:24px">${metrics.map(([label,value])=>`<div class="dk-stat"><div class="l">${label}</div><div class="v">${escape(value)}</div></div>`).join('')}</div><p style="font-size:18px;color:#6e6e73;margin-top:24px">Tasting-linked units are included in total sales. Retail value is an estimate, not brand revenue. ${t.unpriced?escape(t.unpriced)+' units have no recorded price.':''}</p><div class="dk-foot"><span>Rimari Tequila · Proof+Market</span><span>Staff-recorded event sales</span></div></section>`;
+  const slide=`<section class="dk-slide dk-sales"><div class="dk-top"><div><div class="dk-eyebrow">Event sales · Staff recorded</div><div class="dk-title">${escape(event.name)}</div><div class="dk-meta">${escape([event.date,event.venue].filter(Boolean).join(' · '))}</div></div>${logo}</div><div class="dk-stats" style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:24px">${metrics.map(([label,value])=>`<div class="dk-stat"><div class="l">${label}</div><div class="v">${escape(value)}</div></div>`).join('')}</div><p style="font-size:18px;color:#6e6e73;margin-top:24px">Bottle value covers store purchases only, before tax. Drinks are unit counts, not revenue. ${t.unpriced?escape(t.unpriced)+' store bottles have no recorded price and are excluded.':''}${t.drinks.some(r=>!r.expression)?' Earlier drinks without an expression are listed in the dashboard.':''}</p><div class="dk-foot"><span>Rimari Tequila · Proof+Market</span><span>Staff-recorded event sales</span></div></section>`;
   presentEvent([slide]);
  }
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&mode==='sales')load();});

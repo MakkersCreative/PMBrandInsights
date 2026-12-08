@@ -79,10 +79,10 @@ test("admin login, dashboard, event card, downloads, and logout", async ({
   await request.post('/api/responses', {data:{event_id:'rimari_first',name:'Dashboard Test',email:'dashboard@example.com'}});
   await page.goto("/admin");
   await expect(
-    page.getByRole("button", { name: "Sign in", exact: true }),
+    page.getByRole("button", { name: "Sign In", exact: true }),
   ).toBeVisible();
   await page.locator("#password").fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
   await expect(page.locator("#report")).toBeVisible();
   await expect(page.locator("#rpTitle")).not.toBeEmpty();
   await expect(page.locator('.stock-request-card')).toBeVisible();
@@ -98,22 +98,22 @@ test("admin login, dashboard, event card, downloads, and logout", async ({
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.screenshot({ path: "screenshots/dashboard.png", fullPage: true });
   const qrDownload = page.waitForEvent("download");
-  await page.getByRole("button", {name:"Save image", exact:true}).click();
+  await page.getByRole("button", {name:"Save Image", exact:true}).click();
   expect((await qrDownload).suggestedFilename()).toMatch(/\.png$/);
   const cardPage = page.waitForEvent("popup");
-  await page.getByRole("button", {name:"Create QR code", exact:true}).click();
+  await page.getByRole("button", {name:"Create QR Code", exact:true}).click();
   const openedCard = await cardPage;
   await expect(openedCard.locator(".tent")).toBeVisible();
   expect(openedCard.url()).toContain("e=rimari_first");
-  await expect(openedCard.getByRole('button',{name:'Share QR code',exact:true})).toBeEnabled();
-  const printSize = await openedCard.getByRole('button',{name:'Print QR code',exact:true}).boundingBox();
-  const shareSize = await openedCard.getByRole('button',{name:'Share QR code',exact:true}).boundingBox();
+  await expect(openedCard.getByRole('button',{name:'Share QR Code',exact:true})).toBeEnabled();
+  const printSize = await openedCard.getByRole('button',{name:'Print QR Code',exact:true}).boundingBox();
+  const shareSize = await openedCard.getByRole('button',{name:'Share QR Code',exact:true}).boundingBox();
   expect(shareSize.width).toBe(printSize.width);
   expect(shareSize.height).toBe(printSize.height);
   expect(shareSize.y).toBe(printSize.y);
   await openedCard.evaluate(() => Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>false}));
   const signDownload = openedCard.waitForEvent('download');
-  await openedCard.getByRole('button',{name:'Share QR code',exact:true}).click();
+  await openedCard.getByRole('button',{name:'Share QR Code',exact:true}).click();
   const sign = await signDownload;
   expect(sign.suggestedFilename()).toBe('rimari-qr-code.png');
   await sign.saveAs('screenshots/shared-qr-code.png');
@@ -121,7 +121,7 @@ test("admin login, dashboard, event card, downloads, and logout", async ({
     Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>true});
     Object.defineProperty(navigator,'share',{configurable:true,value:async ({files})=>{window.sharedSign={name:files[0].name,type:files[0].type,size:files[0].size};}});
   });
-  await openedCard.getByRole('button',{name:'Share QR code',exact:true}).click();
+  await openedCard.getByRole('button',{name:'Share QR Code',exact:true}).click();
   await expect.poll(()=>openedCard.evaluate(()=>window.sharedSign?.type)).toBe('image/png');
   expect(await openedCard.evaluate(()=>window.sharedSign.size)).toBeGreaterThan(1000);
   await openedCard.close();
@@ -351,7 +351,7 @@ test("opening logo shares the current survey event without submitting a guest", 
   expect(new URL(link).searchParams.get('v')).toBe('Atlanta');
   expect(await page.locator('#surveyShareQR').evaluate(c => c.width)).toBeGreaterThan(200);
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Save QR code', exact: true }).click();
+  await page.getByRole('button', { name: 'Save QR Code', exact: true }).click();
   expect((await download).suggestedFilename()).toBe('rimari-survey-qr.png');
   await page.screenshot({ path: 'screenshots/survey-share.png' });
   await page.getByRole('button', { name: 'Close survey sharing', exact: true }).click();
@@ -382,7 +382,7 @@ test('viewer can present results but cannot access contacts or change events', a
   expect((await request.get('/api/admin/session',{headers:{Cookie:'rimari_session='+forged}})).status()).toBe(401);
   await page.goto('/admin');
   await page.locator('#password').fill(process.env.VIEWER_PASSWORD || 'local-viewer-test-password');
-  await page.getByRole('button',{name:'Sign in',exact:true}).click();
+  await page.getByRole('button',{name:'Sign In',exact:true}).click();
   await expect(page.getByText('View-only access',{exact:true})).toBeVisible();
   await expect(page.locator('#rpEditBtn')).toBeHidden();
   await expect(page.locator('#rpCsvBtn')).toBeVisible();
@@ -429,6 +429,6 @@ test('login shows a specific temporary-block message', async ({page}) => {
   await page.route('**/api/admin/login',route => route.fulfill({status:429,headers:{'Retry-After':'120'},json:{error:'Too many requests'}}));
   await page.goto('/admin');
   await page.locator('#password').fill('test-password');
-  await page.getByRole('button',{name:'Sign in',exact:true}).click();
+  await page.getByRole('button',{name:'Sign In',exact:true}).click();
   await expect(page.locator('#loginError')).toHaveText('Too many sign-in attempts. Please try again in 2 minutes.');
 });
