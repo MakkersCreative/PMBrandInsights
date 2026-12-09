@@ -339,7 +339,7 @@ export async function onRequest({ request, env, waitUntil }) {
         return json({ ok: true }, 200, {
           "Set-Cookie": `${COOKIE}=; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=0`,
         });
-      if (path.startsWith("/api/admin/contacts") || path.startsWith("/api/admin/email")) return await handleCommunications(request,env,url,path);
+      if (path.startsWith("/api/admin/contacts") || path.startsWith("/api/admin/email")) {if(role!=="admin"&&(path.startsWith("/api/admin/email")||method!=="GET"))fail(403,"Admin access required");return await handleCommunications(request,env,url,path);}
       if (path.startsWith("/api/admin/report/")) return await manageReport(request,env,url,role);
       if (path.startsWith("/api/admin/sales")) return await adminSales(request,env,url,path,method,role);
       if (role !== "admin" && !["GET", "HEAD"].includes(method)) fail(403, "View-only access");
@@ -355,7 +355,7 @@ export async function onRequest({ request, env, waitUntil }) {
         )
           .bind(BRAND)
           .all();
-        return json(await Promise.all(r.results.map(e=>publicEvent(e,env))));
+        return json(await Promise.all(r.results.filter(e=>role==="admin"||(!e.id.startsWith("archive_")&&!/test/i.test(e.id+" "+e.name))).map(async e=>{const v=await publicEvent(e,env);if(e.id.startsWith("archive_"))v.name="Rimari Tequila Tasting (Archived "+new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}).format(new Date(e.created_at)).replace(" at ",", ")+")";return v;})));
       }
       if (path === "/api/admin/events" && method === "POST") {
         const b = await input(request);
@@ -415,7 +415,7 @@ export async function onRequest({ request, env, waitUntil }) {
         const sql =
           "SELECT r.rid,r.name,r.email,r.phone,r.venue,r.event_id,r.answers,r.other,r.clicks,r.completed,r.started_at,r.finished_at,e.name AS event_name,e.date AS event_date,e.venue AS event_venue FROM responses r LEFT JOIN events e ON e.id=r.event_id AND e.brand_id=r.brand_id WHERE r.brand_id=? AND r.rid>?" +
           (event ? " AND r.event_id=?" : "") +
-          " ORDER BY r.rid LIMIT 501";
+          (role!=="admin"?" AND r.event_id IN (SELECT id FROM events WHERE brand_id='rimari' AND id NOT LIKE 'archive_%' AND lower(id) NOT LIKE '%test%' AND lower(name) NOT LIKE '%test%')":"") + " ORDER BY r.rid LIMIT 501";
         const q = env.DB.prepare(sql);
         const r = await q
           .bind(...(event ? [BRAND, cursor, event] : [BRAND, cursor]))

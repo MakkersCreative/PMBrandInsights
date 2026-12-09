@@ -286,3 +286,10 @@ html:has(body[data-route="admin"]) { overscroll-behavior-y:contain; }
 .route-guest .sheet.peek{background:color-mix(in srgb,var(--bg) 78%,transparent)}
 /* Keep the complete square bottle photograph above the collapsed bar. */
 @media(max-width:500px){.route-guest .landing{background-size:100% auto;background-position:center calc(100% - 130px - env(safe-area-inset-bottom,0px));background-color:#30291f}}
+/* Live guest corrections: full bleed image and a quiet open-state handle. */
+.route-guest .landing{background-size:cover;background-position:center 30%}
+.route-guest .sheet:not(.peek) .grab{width:44px;height:28px;min-height:28px;margin:0 auto 10px;background:transparent;color:var(--ink);padding:0}
+.route-guest .sheet:not(.peek) .swipe-label{display:none}
+.route-guest #welcome .email-opt-in{background:#fff;color:#171717;opacity:1;padding:14px;border-radius:14px;text-shadow:none}
+.route-guest #welcome .email-opt-in input{appearance:auto;accent-color:#00656c;opacity:1;min-width:22px;min-height:22px;outline:1px solid #555;outline-offset:1px}
+.rep-nav{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:12px!important}.rep-nav>.tag{align-self:flex-start}.rep-nav .admin-nav-controls{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px!important;width:100%}.rep-nav .admin-nav-controls>.chip{box-sizing:border-box;width:100%;height:48px;min-height:48px;margin:0;display:flex;align-items:center;justify-content:center;border-radius:14px;padding:10px;font-size:14px}

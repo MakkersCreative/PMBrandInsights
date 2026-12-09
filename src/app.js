@@ -52,6 +52,7 @@ async function start() {
 }
 start();
 async function boot(session) {
+  if(REP_VIEW) document.title="Rimari Rep Dashboard";
   const CAN_MANAGE = session?.role === "admin" && !REP_VIEW;
   const stash = document.createElement("div");
   stash.hidden = true;
@@ -91,11 +92,13 @@ async function boot(session) {
     nav.innerHTML =
       '<a href="/admin">Dashboard</a>' + (CAN_MANAGE ? '<a href="/admin/card" target="_blank">Share QR Code</a>' : '<span class="tag">Rep Access</span>') + '<div class="admin-nav-controls">' + (route === 'admin' ? '<button id="refreshDashboard" class="chip" type="button">Refresh</button>' : '') + '<button id="logout" class="chip">Log Out</button></div>';
     if (!CAN_MANAGE) {
-      nav.querySelector('a').textContent = 'Tasting home';
-      nav.querySelector('a').href = '/rep/' + location.search;
+      nav.classList.add('rep-nav');
+      const home=document.createElement('button');home.className='chip';home.textContent='Tasting Home';home.onclick=()=>location.href='/rep/'+location.search;nav.querySelector('a').replaceWith(home);
+      nav.querySelector('.admin-nav-controls').prepend(home);
+
       const share=document.createElement('button');share.className='chip';share.textContent='Share Results';
       share.onclick=async()=>{const url=new URL('/admin/rep',location.origin);const event=new URLSearchParams(location.search).get('e');if(event)url.searchParams.set('e',event);try{if(navigator.share)await navigator.share({title:'Rimari Insights',url:url.href});else{await navigator.clipboard.writeText(url.href);toast('Dashboard link copied. View-only password required.');}}catch(error){if(error.name!=='AbortError')toast('Could not share. Copy the dashboard link from your browser.');}};
-      nav.querySelector('.admin-nav-controls').prepend(share);
+      nav.querySelector('.admin-nav-controls').insertBefore(share,nav.querySelector('#refreshDashboard'));
     }
     host.prepend(nav);
     document.getElementById("logout").onclick = async () => {
@@ -148,7 +151,7 @@ async function boot(session) {
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         $("welcome").classList.remove("down");
-        if (typeof setSheet === "function") {setSheet("peek");setTimeout(()=>{if(sheetMode==="peek"&&!$("welcome").classList.contains("down")&&$("survey").hidden&&$("done").hidden&&!document.querySelector("dialog[open]"))setSheet("full");},1000);}
+        if (typeof setSheet === "function") {setSheet("peek");}
       }),
     );
     sync();
@@ -1160,7 +1163,7 @@ async function boot(session) {
     if(route === "admin" && !rpSample) {
       salesUI ||= salesDashboard({report:$r("report"),body,canManage:CAN_MANAGE,qr:paintQR,surveyLink:eventLink,presentEvent:openDeck});
       salesUI.update(evMeta,list);
-      commsUI ||= guestCommunications($r("report"));
+      commsUI ||= guestCommunications($r("report"), {readOnly:!CAN_MANAGE});
       commsUI.update(evMeta);
       if(CAN_MANAGE){reportTools ||= reportManagement($r("report"));reportTools.update(evMeta);}
       const shareNav=host.querySelector('.admin-nav a[href="/admin/card"]');
@@ -1300,7 +1303,7 @@ async function boot(session) {
     const pc = card(
       "Favorite Rimari",
       pickD.n
-        ? `${pct(win[0].v, pickD.n)}% of ${pickD.n} guests who answered`
+        ? `${pct(win[0].v, pickD.n)}% of ${pickD.n} guest${pickD.n===1?"":"s"} who answered`
         : "From question 3",
       pickHead,
     );
@@ -1321,9 +1324,9 @@ async function boot(session) {
     const prc = card(
       "Typical bottle price",
       priceD.n
-        ? `What ${priceD.n} guests usually pay for a 750 ml bottle`
+        ? `What ${priceD.n} guest${priceD.n===1?"":"s"} usually pay for a 750 ml bottle`
         : "From question 4",
-      priceD.n ? `Most pay <em>${esc(pTop.k)}</em>` : "No answers yet",
+      priceD.n ? (priceD.rows.filter(r=>r.v>0&&r.v===pTop.v).length>1?"It was a tie tonight":`Most pay <em>${esc(pTop.k)}</em>`) : "No answers yet",
     );
     prc.append(barChart(priceD.rows, priceD.n));
     g2.append(prc);
@@ -1370,7 +1373,8 @@ async function boot(session) {
       ["Favorite expression", ex],
       ["Favorite place to drink", pl],
     ].forEach(([t, d]) => {
-      const c = card(t, d.n ? `${d.n} answers` : "No answers yet");
+      const leaders=d.rows.filter(r=>r.v>0&&r.v===Math.max(...d.rows.map(x=>x.v)));
+      const c = card(t, d.n ? `${d.n} answer${d.n===1?"":"s"}` : "No answers yet",leaders.length>1?"It was a tie tonight":leaders.length?esc(leaders[0].k):"");
       c.append(barChart(d.rows.slice(0, 5), d.n));
       g3.append(c);
     });
