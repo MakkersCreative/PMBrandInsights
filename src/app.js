@@ -1334,7 +1334,7 @@ async function boot(session) {
     const prc = card(
       "Typical bottle price",
       priceD.n
-        ? `What ${priceD.n} guest${priceD.n===1?"":"s"} usually pay for a 750 ml bottle`
+        ? `What ${priceD.n} guest${priceD.n===1?"":"s"} usually ${priceD.n===1?"pays":"pay"} for a 750 ml bottle`
         : "From question 4",
       priceD.n ? (priceD.rows.filter(r=>r.v>0&&r.v===pTop.v).length>1?"It was a tie tonight":`Most pay <em>${esc(pTop.k)}</em>`) : "No answers yet",
     );
