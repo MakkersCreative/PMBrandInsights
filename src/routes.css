@@ -274,3 +274,5 @@ html:has(body[data-route="admin"]) { overscroll-behavior-y:contain; }
 .route-guest .request-rimari ~ .recap dd { text-align:center; }
 
 @media(max-width:600px){.admin-nav-controls{flex-wrap:wrap;justify-content:flex-end}.admin-nav{flex-wrap:wrap;gap:12px}}
+@media(prefers-color-scheme:light){#welcome .foot,#welcome .legal,#welcome .marketing-opt-in{opacity:1;color:#171717;text-shadow:0 1px 8px #fff9}#welcome .foot,#welcome .legal{background:#ffffffb8;border-radius:12px;padding:8px}#welcome label:has(input[type=checkbox]){color:#161616;background:#ffffffdf;border-radius:14px;padding:12px;opacity:1}}
+.survey-share canvas{max-width:none;width:100%;border-radius:0}

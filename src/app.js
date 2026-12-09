@@ -1,3 +1,4 @@
+import {keepQRScreenAwake} from "./qr-wake-lock.js";
 import {reportManagement} from "./report-management.js";
 import "./report-management.css";
 import {guestCommunications} from "./communications.js";
@@ -601,6 +602,7 @@ async function boot(session) {
     dialog.setAttribute("aria-labelledby", "surveyShareTitle");
     dialog.innerHTML = '<button type="button" class="survey-share-close" aria-label="Close survey sharing">×</button><h2 id="surveyShareTitle">Share a little Rimari.</h2><p>Scan to open this survey on another phone.</p><canvas id="surveyShareQR" role="img" aria-label="QR code for this survey"></canvas><a id="surveyShareLink"></a><div class="survey-share-actions"><button type="button" class="btn" id="surveyShareSave">Save QR Code</button><button type="button" class="btn ghost" id="surveyShareCopy">Copy Link</button></div><p id="surveyShareStatus" role="status"></p>';
     document.body.append(dialog);
+    keepQRScreenAwake(dialog);
     const trigger = $("surveyShareTrigger");
     let shareLink = "";
     trigger.addEventListener("click", () => {

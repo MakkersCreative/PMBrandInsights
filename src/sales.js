@@ -25,7 +25,7 @@ export async function staffCounter(token){
  let event;
  try{event=await req('event');title.textContent=event.name;meta.textContent=[event.venue,event.date?new Date(event.date+'T12:00:00').toLocaleDateString(undefined,{month:'long',day:'numeric'}):''].filter(Boolean).join(' · ');back.href='/rep/?e='+encodeURIComponent(event.id);}catch(e){status.textContent=message(e);main.append(status,node('a','btn ghost','Open Rep Handoff'));main.lastChild.href='/rep/';return;}
  const key='rimari_sale_'+token;
- let channel=null,expression=null,product=null,pending=null,busy=false,last=null;
+ let channel=/\b(bar|restaurant|beso|lounge|tavern|bistro)\b/i.test(event.venue||'')?'on_premise':null,expression=null,product=null,pending=null,busy=false,last=null;
  const card=node('section','counter-card');
  const channelGroup=node('div','sales-channels');channelGroup.setAttribute('role','group');channelGroup.setAttribute('aria-label','Purchase Location');
  const expressionGroup=node('div','sales-products');expressionGroup.setAttribute('role','group');expressionGroup.setAttribute('aria-label','Expression');
@@ -65,7 +65,7 @@ export async function staffCounter(token){
  const retry=button('Retry Unsaved Sale',record,'btn sales-primary');retry.hidden=true;
  try{pending=JSON.parse(sessionStorage.getItem(key));}catch{}
  if(pending){channel=pending.channel;expression=pending.expression||(channel==='off_premise'?pending.product:null);product=pending.product;input.value=pending.quantity;actions.hidden=true;retry.hidden=false;status.textContent='One sale is waiting to save. Retry it before recording another.';}
- card.append(node('h2',null,'Where was the purchase?'),channelGroup,expressionSection,servingSection,priceSection,qty,actions,retry,status,undo);main.append(card,node('p','counter-note','Record completed purchases only. Store bottles use the saved shelf price; bar and restaurant drinks are counted without prices. Undo is available for two minutes.'));sync();
+ card.append(node('h2',null,'Where was it bought?'),channelGroup,expressionSection,servingSection,priceSection,qty,actions,retry,status,undo);main.append(card,node('p','counter-note','Record completed purchases only. Store bottles use the saved shelf price; bar and restaurant drinks are counted without prices. Undo is available for two minutes.'));sync();
 }
 export function salesDashboard({report,body,canManage,qr,surveyLink,presentEvent}){
  let mode='feedback',event=null,feedback=[],generation=0,data=null;
