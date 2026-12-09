@@ -72,7 +72,7 @@ test('rep saves store bottle prices; drinks require an expression and never cont
  await expect(page.getByRole('button',{name:'Cocktail',exact:true})).toBeHidden();
  await page.getByRole('button',{name:'Reposado',exact:true}).click();
  await page.getByRole('button',{name:'Record Sale',exact:true}).click();await expect(page.locator('.sales-status')).toContainText('recorded');
- await page.getByLabel('Blanco Bottle Price',{exact:true}).fill('55');await page.getByLabel('Reposado Bottle Price',{exact:true}).fill('60');await page.getByRole('button',{name:'Save Bottle Prices',exact:true}).click();await expect(page.locator('.sales-price-status')).toContainText('saved');
+ await expect(page.locator('.counter-prices')).not.toHaveAttribute('open');await page.locator('.counter-prices summary').click();await page.getByLabel('Blanco Bottle Price',{exact:true}).fill('55');await page.getByLabel('Reposado Bottle Price',{exact:true}).fill('60');await page.getByRole('button',{name:'Save Bottle Prices',exact:true}).click();await expect(page.locator('.sales-price-status')).toContainText('saved');
  await page.getByRole('button',{name:'Blanco',exact:true}).click();await page.getByLabel('Quantity',{exact:true}).fill('2');await page.getByRole('button',{name:'Record Sale',exact:true}).click();await expect(page.locator('.sales-status')).toContainText('2 × Blanco Bottle');
  await page.screenshot({path:'screenshots/rimari-store-bottle-prices.png',fullPage:true});
  await page.getByLabel('Blanco Bottle Price',{exact:true}).fill('59');await page.getByRole('button',{name:'Save Bottle Prices',exact:true}).click();await expect(page.locator('.sales-price-status')).toContainText('saved');

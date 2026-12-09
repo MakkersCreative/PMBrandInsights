@@ -1,3 +1,4 @@
+import {eventSubtitle} from "./event-subtitle.js";
 import {keepQRScreenAwake} from "./qr-wake-lock.js";
 import brand from './brands/rimari.json';
 import {qrcode} from './qr.js';
@@ -13,7 +14,7 @@ async function load(){
  const event=await api('/api/rep/event'+(e?'?e='+encodeURIComponent(e):''));
  eventName=event.name||'Rimari Tasting';
  $('repEventName').textContent=eventName;
- $('repEventMeta').textContent=[event.venue,event.date?new Date(event.date+'T12:00:00').toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'}):''].filter(Boolean).join(' · ');
+ $('repEventMeta').textContent=eventSubtitle(event);
  const url=new URL('/',location.hostname==='rimarirep.proofandmarket.com'?brand.surveyBase:location.origin);url.searchParams.set('e',event.id);if(event.survey_invite)url.searchParams.set('invite',event.survey_invite);surveyURL=url.href;
  const dashboard=new URL('/admin/rep',location.origin);dashboard.searchParams.set('e',event.id);$('dashboard').href=dashboard.href;$('dashboard').removeAttribute('aria-disabled');const counter=new URL('/sales/',location.origin);counter.searchParams.set('e',event.id);$('recordSales').href=counter.href;$('recordSales').removeAttribute('aria-disabled');$('showQR').disabled=false;
  $('surveyLink').href=surveyURL;

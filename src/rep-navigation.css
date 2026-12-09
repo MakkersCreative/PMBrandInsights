@@ -4,3 +4,4 @@
 .rep-home-link:focus-visible{outline:2px solid currentColor;outline-offset:3px}
 .rep-nav .admin-nav-controls{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important}
 .rep-nav .admin-nav-controls>.chip{font-size:13px;padding:8px 4px;white-space:nowrap}
+body[data-route=staff] .sales-counter{padding-top:max(14px,env(safe-area-inset-top));padding-left:20px;padding-right:20px}

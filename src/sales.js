@@ -1,3 +1,4 @@
+import {eventSubtitle} from "./event-subtitle.js";
 import "./rep-navigation.css";
 import {api,downloads} from './db.js';
 const node=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
@@ -11,7 +12,7 @@ const channels={off_premise:'Off-premise',on_premise:'On-premise'};
 function message(error){return error.status===409?'This entry conflicts with an existing sale. Refresh the counter before recording another.':error.status===403?'Staff access expired or reset. Ask the event manager for a new QR code.':'Couldn’t connect. Try again; a retry won’t count the sale twice.';}
 function bottlePriceForm(prices,onSave){
  const form=node('form','sales-prices');form.append(node('h3',null,'Bottle Prices'),node('p','sub','Shelf price per bottle, before tax. Used only for store bottle sales. New prices apply to future entries.'));
- for(const [key,name]of Object.entries(expressions)){const label=node('label',null,name+' Bottle Price'),input=node('input');input.name=key;input.type='number';input.inputMode='decimal';input.min='0';input.max='10000';input.step='0.01';input.placeholder='USD · Not Set';input.value=prices[key]==null?'':(prices[key]/100).toFixed(2);label.append(input);form.append(label);}
+ for(const [key,name]of Object.entries(expressions)){const label=node('label',null,name+' Bottle Price'),input=node('input');input.name=key;input.type='number';input.inputMode='decimal';input.min='0';input.max='10000';input.step='0.01';input.placeholder='Not set';input.value=prices[key]==null?'':(prices[key]/100).toFixed(2);label.append(input);form.append(label);}
  const save=button('Save Bottle Prices',()=>{},'btn sales-primary');save.type='submit';const notice=node('p','sales-price-status');notice.setAttribute('role','status');form.append(save,notice);
  form.onsubmit=async e=>{e.preventDefault();save.disabled=true;notice.textContent='Saving…';try{const values={};for(const key of Object.keys(expressions)){const value=form.elements[key].value;values[key]=value===''?null:Math.round(Number(value)*100);}await onSave(values);notice.textContent='Bottle prices saved. Future store sales will use these prices.';}catch{notice.textContent='Couldn’t save bottle prices. Please try again.';}finally{save.disabled=false;}};
  return form;
@@ -24,7 +25,7 @@ export async function staffCounter(token){
  main.append(back,node('p','sales-eyebrow','RIMARI · EVENT SALES'),title,meta);
  const req=(path,options={})=>api('/api/staff/'+path,{...options,headers:{'X-Staff-Token':token}});
  let event;
- try{event=await req('event');title.textContent=event.name;meta.textContent=[event.venue,event.date?new Date(event.date+'T12:00:00').toLocaleDateString(undefined,{month:'long',day:'numeric'}):''].filter(Boolean).join(' · ');back.href='/rep/?e='+encodeURIComponent(event.id);}catch(e){status.textContent=message(e);main.append(status,node('a','btn ghost','Open Rep Handoff'));main.lastChild.href='/rep/';return;}
+ try{event=await req('event');title.textContent=event.name;meta.textContent=eventSubtitle(event);back.href='/rep/?e='+encodeURIComponent(event.id);}catch(e){status.textContent=message(e);main.append(status,node('a','btn ghost','Open Rep Handoff'));main.lastChild.href='/rep/';return;}
  const key='rimari_sale_'+token;
  let channel=/\b(bar|restaurant|beso|lounge|tavern|bistro)\b/i.test(event.venue||'')?'on_premise':null,expression=null,product=null,pending=null,busy=false,last=null;
  const card=node('section','counter-card');
@@ -32,7 +33,7 @@ export async function staffCounter(token){
  const expressionGroup=node('div','sales-products');expressionGroup.setAttribute('role','group');expressionGroup.setAttribute('aria-label','Expression');
  const servingSection=node('section','sales-serving'),servings=node('div','sales-products');servings.setAttribute('role','group');servings.setAttribute('aria-label','Serving Type');servingSection.append(node('h2',null,'How was it served?'),servings);
  const expressionSection=node('section');const expressionTitle=node('h2');expressionSection.append(expressionTitle,expressionGroup);
- const priceSection=node('details','counter-prices');priceSection.append(node('summary',null,'Bottle Prices'));priceSection.open=event.prices?.blanco==null||event.prices?.reposado==null;
+ const priceSection=node('details','counter-prices');priceSection.append(node('summary',null,'Bottle Prices'));priceSection.open=false;
  function ready(){return channel&&expression&&product;}
  function sync(){
   channelGroup.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.channel===channel)));

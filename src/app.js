@@ -1,3 +1,4 @@
+import {eventSubtitle} from "./event-subtitle.js";
 import "./rep-navigation.css";
 import {keepQRScreenAwake} from "./qr-wake-lock.js";
 import {reportManagement} from "./report-management.js";
@@ -1171,7 +1172,7 @@ async function boot(session) {
       if(shareNav){shareNav.textContent='Create QR Code';shareNav.onclick=e=>{e.preventDefault();salesUI.chooseQR();};}
     }
     $r("rpTitle").textContent = evMeta.name;
-    const metaBits = [fmtDate(evMeta.date), evMeta.venue].filter(Boolean);
+    const metaBits = [eventSubtitle(evMeta)].filter(Boolean);
     $r("rpMeta").textContent = metaBits.length
       ? metaBits.join("  ·  ")
       : rpSample
@@ -1218,7 +1219,7 @@ async function boot(session) {
       if (evMeta.id && evMeta.id !== "unassigned") {
         n.querySelector("h3").textContent = "Ready for guests";
         n.querySelector("p").textContent =
-          "Show the QR code from Tasting Home. Every guest who scans it is filed under this event, and results show up here live.";
+          "Show the QR code from Rep Home. Every guest who scans it is filed under this event, and results show up here live.";
         b1.textContent = "Edit Event";
         body.append(stockRequestCard(evMeta.id));
         if (CAN_MANAGE) body.append(qrCard(evMeta));
