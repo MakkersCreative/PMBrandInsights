@@ -148,7 +148,7 @@ async function boot(session) {
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         $("welcome").classList.remove("down");
-        if (typeof setSheet === "function") setSheet("peek");
+        if (typeof setSheet === "function") {setSheet("peek");setTimeout(()=>{if(sheetMode==="peek"&&!$("welcome").classList.contains("down")&&$("survey").hidden&&$("done").hidden&&!document.querySelector("dialog[open]"))setSheet("full");},1000);}
       }),
     );
     sync();
@@ -391,16 +391,17 @@ async function boot(session) {
   let sheetMode = "full";
   function peekOffset() {
     const zone = $("dragZone");
-    const keep = zone.offsetTop + zone.offsetHeight + 18;
+    const keep = 130 + Math.max(0,parseFloat(getComputedStyle(sheet).paddingBottom)-16);
     return Math.max(0, sheet.offsetHeight - keep);
   }
   function setSheet(mode) {
     sheetMode = mode;
+    sheet.classList.toggle("peek", mode === "peek");
     sheet.style.setProperty("--y", (mode === "peek" ? peekOffset() : 0) + "px");
     sheet.classList.toggle("peek", mode === "peek");
     if (mode === "peek") sheet.scrollTop = 0;
     $("grab").setAttribute("aria-expanded", mode === "full");
-    const swipeLabel = mode === "peek" ? brand.guestCopy.swipeUp : brand.guestCopy.collapseForm;
+    const swipeLabel = mode === "peek" ? "Start Survey" : "Collapse Form";
     $("grab").setAttribute("aria-label", swipeLabel);
     $("grab").querySelector(".swipe-label").textContent = swipeLabel;
     $("shade").style.opacity = mode === "peek" ? 0 : 1;

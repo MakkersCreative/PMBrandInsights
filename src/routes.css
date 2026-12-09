@@ -276,3 +276,13 @@ html:has(body[data-route="admin"]) { overscroll-behavior-y:contain; }
 @media(max-width:600px){.admin-nav-controls{flex-wrap:wrap;justify-content:flex-end}.admin-nav{flex-wrap:wrap;gap:12px}}
 @media(prefers-color-scheme:light){#welcome .foot,#welcome .legal,#welcome .marketing-opt-in{opacity:1;color:#171717;text-shadow:0 1px 8px #fff9}#welcome .foot,#welcome .legal{background:#ffffffb8;border-radius:12px;padding:8px}#welcome label:has(input[type=checkbox]){color:#161616;background:#ffffffdf;border-radius:14px;padding:12px;opacity:1}}
 .survey-share canvas{max-width:none;width:100%;border-radius:0}
+.route-guest #welcome{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+.route-guest .sheet .grab{opacity:1;color:#00262a;background:#38c5b5;border-radius:999px;min-height:44px;font-size:16px;font-weight:650;flex-direction:row;gap:10px}
+.route-guest .swipe-label{font:inherit}.route-guest .sheet.peek .grab{position:absolute;right:18px;top:45px;width:132px;height:48px;margin:0}
+.route-guest .sheet.peek .swipe-chevron{position:fixed;left:calc(50% - 11px);top:8px;color:#38c5b5}
+.route-guest .sheet.peek .drag-zone{padding:40px 144px 32px 0;min-height:120px}
+.route-guest .sheet.peek h2{font-size:18px!important;text-align:left!important;margin:0 0 5px;line-height:1.2}
+.route-guest .sheet.peek .intro{display:none}.route-guest .sheet.peek .drag-zone::after{content:'Under a minute';font-size:14px;color:var(--ink);opacity:.85}
+.route-guest .sheet.peek{background:color-mix(in srgb,var(--bg) 78%,transparent)}
+/* Keep the complete square bottle photograph above the collapsed bar. */
+@media(max-width:500px){.route-guest .landing{background-size:100% auto;background-position:center calc(100% - 130px - env(safe-area-inset-bottom,0px));background-color:#30291f}}
