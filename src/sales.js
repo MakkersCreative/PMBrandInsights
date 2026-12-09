@@ -1,3 +1,4 @@
+import "./rep-navigation.css";
 import {api,downloads} from './db.js';
 const node=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 const button=(text,fn,cls='btn ghost')=>{const b=node('button',cls,text.replace(/\b[a-z]/g,c=>c.toUpperCase()));b.type='button';b.onclick=fn;return b;};
@@ -18,7 +19,7 @@ function bottlePriceForm(prices,onSave){
 export async function staffCounter(token){
  document.body.replaceChildren();document.body.dataset.route='staff';
  const main=node('main','sales-counter');document.body.append(main);
- const back=node('a','sales-back','‹ Tasting Home');back.href='/rep/';
+ const back=node('a','sales-back rep-home-link','‹ Rep Home');back.href='/rep/';
  const title=node('h1',null,'Rimari'),meta=node('p','sub'),status=node('p','sales-status');status.setAttribute('role','status');
  main.append(back,node('p','sales-eyebrow','RIMARI · EVENT SALES'),title,meta);
  const req=(path,options={})=>api('/api/staff/'+path,{...options,headers:{'X-Staff-Token':token}});
@@ -30,14 +31,15 @@ export async function staffCounter(token){
  const channelGroup=node('div','sales-channels');channelGroup.setAttribute('role','group');channelGroup.setAttribute('aria-label','Purchase Location');
  const expressionGroup=node('div','sales-products');expressionGroup.setAttribute('role','group');expressionGroup.setAttribute('aria-label','Expression');
  const servingSection=node('section','sales-serving'),servings=node('div','sales-products');servings.setAttribute('role','group');servings.setAttribute('aria-label','Serving Type');servingSection.append(node('h2',null,'How was it served?'),servings);
- const expressionSection=node('section');expressionSection.append(node('h2',null,'Which Rimari?'),expressionGroup);
+ const expressionSection=node('section');const expressionTitle=node('h2');expressionSection.append(expressionTitle,expressionGroup);
  const priceSection=node('details','counter-prices');priceSection.append(node('summary',null,'Bottle Prices'));priceSection.open=event.prices?.blanco==null||event.prices?.reposado==null;
  function ready(){return channel&&expression&&product;}
  function sync(){
   channelGroup.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.channel===channel)));
+  expressionTitle.textContent=channel==='off_premise'?'Which expression was purchased?':'Which expression was used?';
   expressionSection.hidden=!channel;servingSection.hidden=channel!=='on_premise'||!expression;priceSection.hidden=channel!=='off_premise';
   expressionGroup.replaceChildren();servings.replaceChildren();
-  for(const [value,name]of Object.entries(expressions)){const b=button(channel==='off_premise'?name+' Bottle':name,()=>{expression=value;product=channel==='off_premise'?value:null;sync();});b.setAttribute('aria-pressed',String(expression===value));expressionGroup.append(b);}
+  for(const [value,name]of Object.entries(expressions)){const b=button(name,()=>{expression=value;product=channel==='off_premise'?value:null;sync();});b.setAttribute('aria-pressed',String(expression===value));expressionGroup.append(b);}
   for(const [value,name]of [['cocktail','Cocktail'],['pour','Neat Pour']]){const b=button(name,()=>{product=value;sync();});b.setAttribute('aria-pressed',String(product===value));servings.append(b);}
   const action=main.querySelector('.sales-actions button');if(action)action.disabled=busy||!ready();
  }

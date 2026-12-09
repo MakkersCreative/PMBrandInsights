@@ -1,3 +1,4 @@
+import "./rep-navigation.css";
 import {keepQRScreenAwake} from "./qr-wake-lock.js";
 import {reportManagement} from "./report-management.js";
 import "./report-management.css";
@@ -93,8 +94,8 @@ async function boot(session) {
       '<a href="/admin">Dashboard</a>' + (CAN_MANAGE ? '<a href="/admin/card" target="_blank">Share QR Code</a>' : '<span class="tag">Rep Access</span>') + '<div class="admin-nav-controls">' + (route === 'admin' ? '<button id="refreshDashboard" class="chip" type="button">Refresh</button>' : '') + '<button id="logout" class="chip">Log Out</button></div>';
     if (!CAN_MANAGE) {
       nav.classList.add('rep-nav');
-      const home=document.createElement('button');home.className='chip';home.textContent='Tasting Home';home.onclick=()=>location.href='/rep/'+location.search;nav.querySelector('a').replaceWith(home);
-      nav.querySelector('.admin-nav-controls').prepend(home);
+      const home=document.createElement('a');home.className='rep-home-link';home.textContent='‹ Rep Home';home.href='/rep/'+location.search;
+      const top=document.createElement('div');top.className='rep-top-row';top.append(home,nav.querySelector('.tag'));nav.querySelector('a').replaceWith(top);
 
       const share=document.createElement('button');share.className='chip';share.textContent='Share Results';
       share.onclick=async()=>{const url=new URL('/admin/rep',location.origin);const event=new URLSearchParams(location.search).get('e');if(event)url.searchParams.set('e',event);try{if(navigator.share)await navigator.share({title:'Rimari Insights',url:url.href});else{await navigator.clipboard.writeText(url.href);toast('Dashboard link copied. View-only password required.');}}catch(error){if(error.name!=='AbortError')toast('Could not share. Copy the dashboard link from your browser.');}};

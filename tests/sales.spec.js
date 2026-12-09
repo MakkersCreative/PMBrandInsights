@@ -4,8 +4,8 @@ const viewerPassword=process.env.VIEWER_PASSWORD||'local-viewer-test-password';
 const saleId=()=>crypto.randomUUID().replaceAll('-','');
 test('event sales separate purchase locations, freeze prices, prevent duplicates, and support exports and slides',async({page,request,browser})=>{
  await request.post('/api/admin/login',{data:{password:adminPassword}});
- const event='rimari_sales_test';
- expect((await request.post('/api/admin/events',{data:{id:event,name:'Rimari Sales Test',date:'2026-12-09',venue:'Atlanta',url:'https://rimaritequila.proofandmarket.com'}})).status()).toBe(201);
+ const event='rimari_sales_review';
+ expect((await request.post('/api/admin/events',{data:{id:event,name:'Rimari Sales Review',date:'2026-12-09',venue:'Atlanta',url:'https://rimaritequila.proofandmarket.com'}})).status()).toBe(201);
  expect((await request.put('/api/admin/sales/prices?event='+event,{data:{blanco:4000,reposado:4500}})).status()).toBe(200);
  const access=await(await request.post('/api/admin/sales/access?event='+event,{data:{}})).json();const headers={'X-Staff-Token':access.token};
  const sale={id:saleId(),product:'blanco',quantity:2,tasted:true,channel:'off_premise'};
@@ -19,9 +19,9 @@ test('event sales separate purchase locations, freeze prices, prevent duplicates
  await request.put('/api/admin/sales/prices?event='+event,{data:{blanco:5000,reposado:4500}});
  let data=await(await request.get('/api/admin/sales?event='+event)).json();expect(data.rows).toHaveLength(1);expect(data.rows[0].unit_cents).toBe(4000);
  await page.goto('/sales/#token='+encodeURIComponent(access.token));
- await expect(page.getByRole('heading',{name:'Rimari Sales Test',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Rimari Sales Review',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Cocktail',exact:true})).toHaveCount(0);
- await page.getByRole('button',{name:'Bar / Restaurant',exact:true}).click();
+ await page.getByRole('button',{name:'Bar / Restaurant',exact:true}).click();await expect(page.getByRole('heading',{name:'Which expression was used?',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Cocktail',exact:true})).toBeHidden();
  await page.getByRole('button',{name:'Blanco',exact:true}).click();await page.getByRole('button',{name:'Neat Pour',exact:true}).click();await page.getByLabel('Quantity',{exact:true}).fill('2');
  let loseAck=true;
@@ -30,7 +30,7 @@ test('event sales separate purchase locations, freeze prices, prevent duplicates
  await page.reload();await page.getByRole('button',{name:'Retry Unsaved Sale'}).click();await expect(page.locator('.sales-status')).toContainText('recorded');
  data=await(await request.get('/api/admin/sales?event='+event)).json();expect(data.rows).toHaveLength(2);expect(data.rows.find(r=>r.product==='pour').channel).toBe('on_premise');expect(data.rows.find(r=>r.product==='pour').expression).toBe('blanco');expect(data.rows.find(r=>r.product==='pour').unit_cents).toBeNull();
  await page.getByRole('button',{name:'Undo Last Sale'}).click();await expect(page.locator('.sales-status')).toContainText('removed');
- await page.getByRole('button',{name:'Bar / Restaurant',exact:true}).click();await page.getByRole('button',{name:'Reposado',exact:true}).click();await page.getByRole('button',{name:'Cocktail',exact:true}).click();await page.getByRole('button',{name:'Record Sale',exact:true}).click();await expect(page.locator('.sales-status')).toContainText('recorded');
+ await page.getByRole('button',{name:'Bar / Restaurant',exact:true}).click();await expect(page.getByRole('heading',{name:'Which expression was used?',exact:true})).toBeVisible();await page.getByRole('button',{name:'Reposado',exact:true}).click();await page.getByRole('button',{name:'Cocktail',exact:true}).click();await page.getByRole('button',{name:'Record Sale',exact:true}).click();await expect(page.locator('.sales-status')).toContainText('recorded');
  for(const width of [320,430]){await page.setViewportSize({width,height:932});expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);}
  await page.screenshot({path:'screenshots/rimari-sales-counter.png',fullPage:true});await page.emulateMedia({colorScheme:'dark'});await page.screenshot({path:'screenshots/rimari-sales-counter-dark.png',fullPage:true});await page.emulateMedia({colorScheme:'light'});
  await page.goto('/admin');await page.locator('#password').fill(adminPassword);await page.getByRole('button',{name:'Sign In',exact:true}).click();
@@ -65,18 +65,18 @@ test('third handoff button signs the rep in before recording sales, independent 
 
 test('rep saves store bottle prices; drinks require an expression and never contribute retail value',async({page,request})=>{
  await request.post('/api/admin/login',{data:{password:adminPassword}});
- const event='rimari_store_prices';await request.post('/api/admin/events',{data:{id:event,name:'Store Pricing Test',date:'2026-12-09',venue:'Bottle Shop'}});
+ const event='rimari_store_prices';await request.post('/api/admin/events',{data:{id:event,name:'Store Pricing Review',date:'2026-12-09',venue:'Bottle Shop'}});
  const access=await(await request.post('/api/admin/sales/access?event='+event,{data:{}})).json(),headers={'X-Staff-Token':access.token};
  await page.goto('/sales/#token='+encodeURIComponent(access.token));
- await page.getByRole('button',{name:'Liquor Store / Bottle Shop',exact:true}).click();
+ await page.getByRole('button',{name:'Liquor Store / Bottle Shop',exact:true}).click();await expect(page.getByRole('heading',{name:'Which expression was purchased?',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Cocktail',exact:true})).toBeHidden();
- await page.getByRole('button',{name:'Reposado Bottle',exact:true}).click();
+ await page.getByRole('button',{name:'Reposado',exact:true}).click();
  await page.getByRole('button',{name:'Record Sale',exact:true}).click();await expect(page.locator('.sales-status')).toContainText('recorded');
  await page.getByLabel('Blanco Bottle Price',{exact:true}).fill('55');await page.getByLabel('Reposado Bottle Price',{exact:true}).fill('60');await page.getByRole('button',{name:'Save Bottle Prices',exact:true}).click();await expect(page.locator('.sales-price-status')).toContainText('saved');
- await page.getByRole('button',{name:'Blanco Bottle',exact:true}).click();await page.getByLabel('Quantity',{exact:true}).fill('2');await page.getByRole('button',{name:'Record Sale',exact:true}).click();await expect(page.locator('.sales-status')).toContainText('2 × Blanco Bottle');
+ await page.getByRole('button',{name:'Blanco',exact:true}).click();await page.getByLabel('Quantity',{exact:true}).fill('2');await page.getByRole('button',{name:'Record Sale',exact:true}).click();await expect(page.locator('.sales-status')).toContainText('2 × Blanco Bottle');
  await page.screenshot({path:'screenshots/rimari-store-bottle-prices.png',fullPage:true});
  await page.getByLabel('Blanco Bottle Price',{exact:true}).fill('59');await page.getByRole('button',{name:'Save Bottle Prices',exact:true}).click();await expect(page.locator('.sales-price-status')).toContainText('saved');
- await page.getByRole('button',{name:'Bar / Restaurant',exact:true}).click();await expect(page.getByRole('button',{name:'Record Sale',exact:true})).toBeDisabled();
+ await page.getByRole('button',{name:'Bar / Restaurant',exact:true}).click();await expect(page.getByRole('heading',{name:'Which expression was used?',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Record Sale',exact:true})).toBeDisabled();
  await page.getByRole('button',{name:'Reposado',exact:true}).click();await expect(page.getByRole('button',{name:'Record Sale',exact:true})).toBeDisabled();await page.getByRole('button',{name:'Cocktail',exact:true}).click();await page.getByRole('button',{name:'Record Sale',exact:true}).click();await expect(page.locator('.sales-status')).toContainText('Reposado · Cocktail');
  await page.getByRole('button',{name:'Blanco',exact:true}).click();await page.getByRole('button',{name:'Neat Pour',exact:true}).click();await page.getByRole('button',{name:'Record Sale',exact:true}).click();await expect(page.locator('.sales-status')).toContainText('Blanco · Neat Pour');
  await expect(page.getByLabel('Blanco Bottle Price',{exact:true})).toBeHidden();

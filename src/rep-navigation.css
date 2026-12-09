@@ -1,0 +1,6 @@
+.rep-top-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%}
+.rep-top-row .tag{margin:0}
+.rep-nav .rep-home-link,.sales-counter .rep-home-link{display:inline-flex;align-items:center;min-height:44px;padding:0;border:0;background:none;border-radius:0;color:var(--teal,#00848e);font:500 15px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;text-decoration:none;margin:0}
+.rep-home-link:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.rep-nav .admin-nav-controls{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important}
+.rep-nav .admin-nav-controls>.chip{font-size:13px;padding:8px 4px;white-space:nowrap}
