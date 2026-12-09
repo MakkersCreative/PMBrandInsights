@@ -363,7 +363,7 @@ test("opening logo shares the current survey event without submitting a guest", 
   await expect(page.getByRole('dialog')).not.toBeVisible();
 });
 
-test('viewer can present results but cannot access contacts or change events', async ({ page, request }) => {
+test('rep can present results while raw survey results omit contacts and event changes remain blocked', async ({ page, request }) => {
   await request.post('/api/responses', { data: {event_id:'rimari_first',name:'Private Viewer Test',email:'private-viewer@example.com',phone:'4045550100'} });
   const login = await request.post('/api/admin/login', { data: { password: process.env.VIEWER_PASSWORD || 'local-viewer-test-password' } });
   expect(login.ok()).toBe(true);
@@ -383,7 +383,7 @@ test('viewer can present results but cannot access contacts or change events', a
   await page.goto('/admin');
   await page.locator('#password').fill(process.env.VIEWER_PASSWORD || 'local-viewer-test-password');
   await page.getByRole('button',{name:'Sign In',exact:true}).click();
-  await expect(page.getByText('View-only access',{exact:true})).toBeVisible();
+  await expect(page.getByText('Rep Access',{exact:true})).toBeVisible();
   await expect(page.locator('#rpEditBtn')).toBeHidden();
   await expect(page.locator('#rpCsvBtn')).toBeVisible();
   const csvDownload=page.waitForEvent('download');

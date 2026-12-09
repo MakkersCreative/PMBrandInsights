@@ -1,1 +1,1 @@
-{"version":1,"include":["/*"],"exclude":["/assets/*","/fonts/*","/images/*","/icons/*","/favicon.ico","/apple-touch-icon.png","/survey-access.js","/admin","/admin/*","/site.webmanifest","/admin.webmanifest"]}
+{"version":1,"include":["/*"],"exclude":["/assets/*","/fonts/*","/images/*","/icons/*","/favicon.ico","/apple-touch-icon.png","/survey-access.js","/admin","/admin/*","/site.webmanifest","/admin.webmanifest","/rep.webmanifest","/sales.webmanifest"]}

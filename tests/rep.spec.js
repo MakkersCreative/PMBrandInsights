@@ -17,7 +17,7 @@ test('rep handoff loads without survey access, displays event QR, and opens a re
  await page.locator('#dashboard').click();
  await page.locator('#password').fill(process.env.VIEWER_PASSWORD||'local-viewer-test-password');
  await page.getByRole('button',{name:'Sign In',exact:true}).click();
- await expect(page.getByText('View-only access',{exact:true})).toBeVisible();
+ await expect(page.getByText('Rep Access',{exact:true})).toBeVisible();
  await expect(page.locator('#rpEditBtn')).toBeHidden();
  await expect(page.locator('#rpCsvBtn')).toBeVisible();
  await expect(page.getByRole('button',{name:'Share Results',exact:true})).toBeVisible();

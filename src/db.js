@@ -179,6 +179,7 @@ async function flush() {
       let creds = read(credentialKey);
       const body = {
         event_id: snap.event,
+        marketing_opt_in: !!snap.marketingOptIn,
         name: snap.name,
         email: snap.email,
         phone: snap.phone,

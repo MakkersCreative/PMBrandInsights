@@ -1,3 +1,4 @@
+import {handleCommunications,handleUnsubscribe,registerEmailPreference} from '../../server/email.js';
 import { SURVEY_COOKIE, SURVEY_MAX_AGE, issueSurveyToken, hasSurveyAccess, issueSurveyInvite } from '../../server/survey-access.js';
 const BRAND = "rimari";
 const BASE = "https://rimaritequila.proofandmarket.com";
@@ -265,6 +266,7 @@ export async function onRequest({ request, env, waitUntil }) {
       if (request.headers.get("Sec-Fetch-Site") === "cross-site")
         fail(403, "Origin not allowed");
     }
+    if (path === "/api/email/unsubscribe" && ["GET","POST"].includes(method)) return await handleUnsubscribe(request,env,url);
     if (path === "/api/survey/session" && method === "GET") {
       if (!(await hasSurveyAccess(request,env))) fail(401,"Survey password required");
       return json({unlocked:true,protected:!!env.SURVEY_PASSWORD});
@@ -336,6 +338,7 @@ export async function onRequest({ request, env, waitUntil }) {
         return json({ ok: true }, 200, {
           "Set-Cookie": `${COOKIE}=; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=0`,
         });
+      if (path.startsWith("/api/admin/contacts") || path.startsWith("/api/admin/email")) return await handleCommunications(request,env,url,path);
       if (path.startsWith("/api/admin/sales")) return await adminSales(request,env,url,path,method,role);
       if (role !== "admin" && !["GET", "HEAD"].includes(method)) fail(403, "View-only access");
       if (path === "/api/admin/stock-requests" && method === "GET") {
@@ -446,6 +449,7 @@ export async function onRequest({ request, env, waitUntil }) {
       await limit(request, env, "create", 60);
       const b = await input(request);
       if (b.website) fail(400, "Unable to submit");
+      if(b.marketing_opt_in!==undefined && typeof b.marketing_opt_in!=="boolean")fail(400,"Invalid email preference");
       const fields = contact(b, true),
         m = maps(b),
         eventId = id(b.event_id);
@@ -467,7 +471,7 @@ export async function onRequest({ request, env, waitUntil }) {
         fail(400, "All answers required");
       const now = new Date().toISOString();
       const inserted = await env.DB.prepare(
-        "INSERT OR IGNORE INTO responses(rid,brand_id,event_id,edit_token,name,email,phone,venue,answers,other,clicks,completed,started_at,finished_at,user_agent) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT OR IGNORE INTO responses(rid,brand_id,event_id,edit_token,name,email,phone,venue,answers,other,clicks,completed,started_at,finished_at,user_agent,marketing_opt_in) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
       )
         .bind(
           rid,
@@ -485,8 +489,11 @@ export async function onRequest({ request, env, waitUntil }) {
           now,
           b.completed ? now : null,
           (request.headers.get("User-Agent") || "").slice(0, 512),
+          b.marketing_opt_in===true?1:0,
         )
         .run();
+      const emailConsent=await env.DB.prepare('SELECT email,marketing_opt_in,started_at FROM responses WHERE brand_id=? AND rid=?').bind(BRAND,rid).first();
+      if(emailConsent&&emailConsent.email.toLowerCase()===fields.email.toLowerCase())await registerEmailPreference(env,emailConsent.email,!!emailConsent.marketing_opt_in,emailConsent.started_at);
       waitUntil(
         env.DB.prepare(
           "DELETE FROM rate_limits WHERE rowid IN (SELECT rowid FROM rate_limits WHERE expires_at<? LIMIT 100)",

@@ -1,3 +1,5 @@
+import {guestCommunications} from "./communications.js";
+import "./communications.css";
 import {salesDashboard} from "./sales.js";
 import "./sales.css";
 import brand from "./brands/rimari.json";
@@ -84,7 +86,7 @@ async function boot(session) {
     const nav = document.createElement("nav");
     nav.className = "admin-nav";
     nav.innerHTML =
-      '<a href="/admin">Dashboard</a>' + (CAN_MANAGE ? '<a href="/admin/card" target="_blank">Share QR Code</a>' : '<span class="tag">View-only access</span>') + '<div class="admin-nav-controls">' + (route === 'admin' ? '<button id="refreshDashboard" class="chip" type="button">Refresh</button>' : '') + '<button id="logout" class="chip">Log Out</button></div>';
+      '<a href="/admin">Dashboard</a>' + (CAN_MANAGE ? '<a href="/admin/card" target="_blank">Share QR Code</a>' : '<span class="tag">Rep Access</span>') + '<div class="admin-nav-controls">' + (route === 'admin' ? '<button id="refreshDashboard" class="chip" type="button">Refresh</button>' : '') + '<button id="logout" class="chip">Log Out</button></div>';
     if (!CAN_MANAGE) {
       nav.querySelector('a').textContent = 'Tasting home';
       nav.querySelector('a').href = '/rep/' + location.search;
@@ -754,6 +756,7 @@ async function boot(session) {
       name: state.name,
       email: state.email,
       phone: state.phone,
+      marketingOptIn: !!document.getElementById("marketingOptIn")?.checked,
       venue: state.venue,
       answers: {},
       other: "",
@@ -1063,7 +1066,7 @@ async function boot(session) {
     c.append(list);return c;
   }
 
-  let salesUI = null;
+  let salesUI = null,commsUI=null;
   /* Main render */
   function renderReport() {
     if ($r("report").hidden) return;
@@ -1151,6 +1154,8 @@ async function boot(session) {
     if(route === "admin" && !rpSample) {
       salesUI ||= salesDashboard({report:$r("report"),body,canManage:CAN_MANAGE,qr:paintQR,surveyLink:eventLink,presentEvent:openDeck});
       salesUI.update(evMeta,list);
+      commsUI ||= guestCommunications($r("report"));
+      commsUI.update(evMeta);
       const shareNav=host.querySelector('.admin-nav a[href="/admin/card"]');
       if(shareNav){shareNav.textContent='Create QR Code';shareNav.onclick=e=>{e.preventDefault();salesUI.chooseQR();};}
     }
@@ -1367,7 +1372,7 @@ async function boot(session) {
     if(!rpSample) body.append(stockRequestCard(evMeta.id));
 
     // Guests + follow up
-    if (CAN_MANAGE) body.append(followCard(list, evMeta), guestCard(list));
+    // Guest contacts and follow-up now live in the shared Rep Access panel.
     if (!rpSample && evMeta.id && evMeta.id !== "unassigned")
       if (CAN_MANAGE) body.append(qrCard(evMeta));
   }
