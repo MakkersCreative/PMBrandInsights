@@ -940,7 +940,7 @@ async function boot(session) {
       m.set(k, c);
     });
     return [...m.values()].sort((a, b) =>
-      (b.last || "").localeCompare(a.last || ""),
+      Number(a.id.startsWith("archive_"))-Number(b.id.startsWith("archive_")) || (b.last || "").localeCompare(a.last || ""),
     );
   }
   function currentList() {
