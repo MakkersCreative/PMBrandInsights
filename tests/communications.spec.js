@@ -43,6 +43,7 @@ test('rep domain shows the handoff and survey-domain rep links redirect without 
  const {onRequest}=await import('../functions/_middleware.js');let asset;
  const response=await onRequest({request:new Request('https://rimarirep.proofandmarket.com/'),env:{ASSETS:{fetch:async request=>{asset=new URL(request.url).pathname;return new Response('REP HANDOFF');}}}});expect(response.status).toBe(200);expect(asset).toBe('/rep/');
  const redirect=await onRequest({request:new Request('https://rimaritequila.proofandmarket.com/admin/rep?e=rimari_first'),env:{REP_DOMAIN_ENABLED:'1'}});expect(redirect.status).toBe(302);expect(redirect.headers.get('Location')).toBe('https://rimarirep.proofandmarket.com/admin/rep?e=rimari_first');
+ const fs=await import('node:fs/promises');const routes=JSON.parse(await fs.readFile(new URL('../public/_routes.json',import.meta.url),'utf8'));expect(routes.exclude).not.toContain('/admin/*');
 });
 test('black rep icon and its phone manifest are separate from the guest survey icon',async({page,request})=>{
  await page.goto('/rep/');await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href',/rimari-rep-180/);
