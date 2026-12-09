@@ -185,7 +185,7 @@ async function boot(session) {
       ),
       brand: "Tequila Rimari",
       source: "qr_tasting_table",
-      shown_retailer: step === 6 ? "Kenny 18 Bottle Shop, Atlanta GA" : null,
+      shown_retailer: step === QUESTIONS.length + 1 ? "Kenny 18 Bottle Shop, Atlanta GA" : null,
     };
     $("json").textContent = JSON.stringify(rec, null, 2);
   }
@@ -251,7 +251,7 @@ async function boot(session) {
 
   function renderQ() {
     const q = QUESTIONS[step - 1];
-    $("qn").textContent = step + " of 5";
+    $("qn").textContent = step + " of " + QUESTIONS.length;
     document
       .querySelectorAll("#segs i")
       .forEach((s, i) => s.classList.toggle("on", i < step));
@@ -324,12 +324,12 @@ async function boot(session) {
     }
     $("next").disabled = !state.answers[q.key];
     $("next").textContent =
-      step === 5 ? brand.guestCopy.buy : brand.guestCopy.next;
+      step === QUESTIONS.length ? brand.guestCopy.buy : brand.guestCopy.next;
     sync();
   }
   $("next").addEventListener("click", () => {
     if (typeof saveProgress === "function") saveProgress();
-    if (step < 5) {
+    if (step < QUESTIONS.length) {
       step++;
       renderQ();
       $("survey").scrollTop = 0;
@@ -350,7 +350,7 @@ async function boot(session) {
 
   function finish() {
     if (typeof completeSub === "function") completeSub();
-    step = 6;
+    step = QUESTIONS.length + 1;
     $("survey").hidden = true;
     $("done").hidden = false;
     $("done").scrollTop = 0;
@@ -788,7 +788,7 @@ async function boot(session) {
     if (!sub) return;
     sub.answers = { ...state.answers };
     sub.other = state.other || "";
-    sub.step = 6;
+    sub.step = QUESTIONS.length + 1;
     sub.completed = true;
     sub.completedAt = new Date().toISOString();
     persist();
@@ -1312,6 +1312,14 @@ async function boot(session) {
     pc.append(barChart(pickD.rows, pickD.n));
     g1.append(pc);
     body.append(g1);
+    const brandMetrics=el('div','rgrid');
+    for(const key of ['first_time_rimari','purchase_intent']){
+      const q=QUESTIONS.find(q=>q.key===key),d=dist(list,key,q.options.map(o=>o.v));
+      const count=d.rows.filter(r=>key==='first_time_rimari'?r.k==='First time tonight':['Definitely','Probably'].includes(r.k)).reduce((n,r)=>n+r.v,0);
+      const c=card(q.label,d.n?`${d.n} answer${d.n===1?'':'s'}`:'No answers yet',d.n?`${pct(count,d.n)}% ${key==='first_time_rimari'?'were new to Rimari':'likely to buy'}`:'No answers yet');
+      c.append(barChart(d.rows,d.n));brandMetrics.append(c);
+    }
+    body.append(brandMetrics);
 
     // Price + where they clicked
     const g2 = el("div", "rgrid");
@@ -1845,7 +1853,13 @@ async function boot(session) {
       .map((t) => "<li><span>" + e(t) + "</span></li>")
       .join("")}</ol></div>
     ${foot(2)}</section>`;
-    return [s1, s2];
+    const metricCards=['first_time_rimari','purchase_intent'].map(key=>{
+      const q=QUESTIONS.find(q=>q.key===key),d=dist(list,key,q.options.map(o=>o.v));
+      const count=d.rows.filter(r=>key==='first_time_rimari'?r.k==='First time tonight':['Definitely','Probably'].includes(r.k)).reduce((n,r)=>n+r.v,0);
+      return `<div class="dk-card"><div class="k">${e(q.label)}</div><div class="h">${d.n?pct(count,d.n)+'% '+(key==='first_time_rimari'?'were new to Rimari':'likely to buy'):'No answers yet'}</div><p>${d.n} answer${d.n===1?'':'s'}</p>${bars(d.rows,d.n)}</div>`;
+    }).join('');
+    const brandSlide=`<section class="dk-slide">${samp}<div class="dk-top"><div><div class="dk-eyebrow">Brand impact</div><div class="dk-title">New fans. Future purchases.</div></div>${slideBrand}</div><div class="dk-row">${metricCards}</div>${foot(2)}</section>`;
+    return [s1,brandSlide,s2];
   }
 
   /* Overlay */
@@ -1996,6 +2010,8 @@ async function boot(session) {
       "started",
       "finished",
       "rimari_pick",
+      "first_time_rimari",
+      "purchase_intent",
       "favorite_cocktail",
       "favorite_expression",
       "typical_price",
@@ -2019,6 +2035,8 @@ async function boot(session) {
           x.startedAt,
           x.completed ? "yes" : "no",
           x.answers.rimari_favorite,
+          x.answers.first_time_rimari,
+          x.answers.purchase_intent,
           x.answers.favorite_cocktail === "Other" && x.other
             ? x.other
             : x.answers.favorite_cocktail,

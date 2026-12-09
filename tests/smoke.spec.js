@@ -8,7 +8,7 @@ test.afterEach(async ({ page }) => {
   expect(page.__errors).toEqual([]);
 });
 const password = process.env.ADMIN_PASSWORD || "local-smoke-test-password";
-test("guest completes five questions and D1 contains the response", async ({
+test("guest completes seven questions and D1 contains the response", async ({
   page,
   request,
 }) => {
@@ -29,7 +29,7 @@ test("guest completes five questions and D1 contains the response", async ({
   await expect(page.locator("#survey")).toBeVisible();
   await page.locator(".opt").first().click();
   await page.screenshot({ path: "screenshots/guest-question.png" });
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 7; i++) {
     if (i > 0) await page.locator(".opt").first().click();
     await page.locator("#next").click();
   }
@@ -65,9 +65,9 @@ test("guest completes five questions and D1 contains the response", async ({
   const requests=await (await request.get('/api/admin/stock-requests?event=rimari_first')).json();
   expect(requests.filter(r=>r.business_name==='Beso'&&r.city==='Atlanta')).toHaveLength(1);
   const row = rows.rows.find((x) => x.email === email);
-  expect(Object.keys(row.answers)).toHaveLength(5);
+  expect(Object.keys(row.answers)).toHaveLength(7);
   expect(row.edit_token).toBeUndefined();
-  expect(guestRequests.length).toBeLessThanOrEqual(10);
+  expect(guestRequests.length).toBeLessThanOrEqual(14);
   const denied = await request.patch("/api/responses/" + row.rid, {
     data: { edit_token: "wrong", name: "Tampered" },
   });
@@ -268,7 +268,7 @@ test("retry recovers a saved POST whose acknowledgement was lost", async ({
   await page.locator("#email").fill(email);
   await page.getByRole("button", { name: "Submit", exact: true }).click();
   await expect(page.locator("#survey")).toBeVisible();
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 7; i++) {
     await page.locator(".opt").first().click();
     await page.locator("#next").click();
   }

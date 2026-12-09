@@ -6,6 +6,8 @@ const BASE = "https://rimaritequila.proofandmarket.com";
 const COOKIE = "rimari_session";
 const encoder = new TextEncoder();
 const allowedAnswers = {
+ first_time_rimari:["First time tonight", "I've tried it before", "I already own a bottle"],
+ purchase_intent:["Definitely","Probably","Not sure yet","Probably not"],
   favorite_cocktail: [
     "Margarita",
     "Paloma",
@@ -49,6 +51,8 @@ const clickKeys = [
   "facebook",
   "website",
 ];
+// Accept complete legacy five-answer clients as well as the new seven-answer flow.
+function completeAnswers(a){const legacy=['favorite_cocktail','favorite_expression','rimari_favorite','typical_price','favorite_place'];return legacy.every(k=>a[k])&&((!a.first_time_rimari&&!a.purchase_intent)||(a.first_time_rimari&&a.purchase_intent));}
 function fail(status, message) {
   throw Object.assign(new Error(message), { status });
 }
@@ -252,7 +256,7 @@ function row(r) {
     completed: !!r.completed,
     startedAt: r.started_at,
     completedAt: r.finished_at,
-    step: r.completed ? 6 : Object.keys(JSON.parse(r.answers)).length + 1,
+    step: r.completed ? (Object.keys(JSON.parse(r.answers)).length + 1) : Object.keys(JSON.parse(r.answers)).length + 1,
   };
 }
 export async function onRequest({ request, env, waitUntil }) {
@@ -469,7 +473,7 @@ export async function onRequest({ request, env, waitUntil }) {
         32,
       );
       const token = await sign(env, "edit:" + BRAND + ":" + key);
-      if (b.completed && Object.keys(m.answers || {}).length !== 5)
+      if (b.completed && !completeAnswers(m.answers || {}))
         fail(400, "All answers required");
       const now = new Date().toISOString();
       const inserted = await env.DB.prepare(
@@ -524,7 +528,7 @@ export async function onRequest({ request, env, waitUntil }) {
       const fields = contact(b),
         m = maps(b),
         answers = { ...JSON.parse(old.answers), ...m.answers };
-      if (b.completed && Object.keys(answers).length !== 5)
+      if (b.completed && !completeAnswers(answers))
         fail(400, "All answers required");
       const updates = [],
         values = [];

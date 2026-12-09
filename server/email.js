@@ -14,10 +14,10 @@ export async function registerEmailPreference(env,email,optedIn=false,consentAt=
 }
 async function contacts(env,event){
  if(event&&!/^[A-Za-z0-9_]{1,80}$/.test(event))fail(400,'Invalid event');
- const rows=await env.DB.prepare('SELECT r.name,r.email,r.event_id,r.started_at,r.completed,e.name AS event_name,p.opted_in,p.unsubscribed_at FROM responses r LEFT JOIN events e ON e.id=r.event_id AND e.brand_id=r.brand_id LEFT JOIN email_preferences p ON p.brand_id=r.brand_id AND p.email=lower(trim(r.email)) WHERE r.brand_id=?'+(event?' AND r.event_id=?':'')+' ORDER BY r.started_at DESC LIMIT 20001').bind(...(event?[BRAND,event]:[BRAND])).all();
+ const rows=await env.DB.prepare('SELECT r.answers,r.name,r.email,r.event_id,r.started_at,r.completed,e.name AS event_name,p.opted_in,p.unsubscribed_at FROM responses r LEFT JOIN events e ON e.id=r.event_id AND e.brand_id=r.brand_id LEFT JOIN email_preferences p ON p.brand_id=r.brand_id AND p.email=lower(trim(r.email)) WHERE r.brand_id=?'+(event?' AND r.event_id=?':'')+' ORDER BY r.started_at DESC LIMIT 20001').bind(...(event?[BRAND,event]:[BRAND])).all();
  if(rows.results.length>20000)fail(413,'Choose a single event to narrow the guest list');
  const groups=new Map();
- for(const r of rows.results){const email=r.email.trim().toLowerCase();if(!emailRE.test(email))continue;let g=groups.get(email);if(!g){g={email,name:r.name,events:[],event_ids:[],last_seen:r.started_at,completed:false,opted_in:!!r.opted_in,unsubscribed:!!r.unsubscribed_at};groups.set(email,g);}g.completed||=!!r.completed;if(!g.event_ids.includes(r.event_id)){g.event_ids.push(r.event_id);g.events.push(r.event_name||'Tasting');}}
+ for(const r of rows.results){const email=r.email.trim().toLowerCase();if(!emailRE.test(email))continue;let g=groups.get(email);if(!g){g={email,name:r.name,events:[],event_ids:[],last_seen:r.started_at,completed:false,opted_in:!!r.opted_in,unsubscribed:!!r.unsubscribed_at};groups.set(email,g);}const answers=JSON.parse(r.answers||'{}');g.first_time_rimari ||= answers.first_time_rimari||'';g.purchase_intent ||= answers.purchase_intent||'';g.completed||=!!r.completed;if(!g.event_ids.includes(r.event_id)){g.event_ids.push(r.event_id);g.events.push(r.event_name||'Tasting');}}
  return [...groups.values()];
 }
 async function campaignStatus(env,id){

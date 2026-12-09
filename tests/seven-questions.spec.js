@@ -1,0 +1,14 @@
+import {test,expect} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
+test('seven question flow reaches recap, brand metrics, slides and both CSV exports',async({page,request})=>{
+ const event='rimari_metrics_review';await request.post('/api/admin/login',{data:{password:process.env.ADMIN_PASSWORD||'local-smoke-test-password'}});await request.post('/api/admin/events',{data:{id:event,name:'Rimari Metrics Review',date:'2026-12-09',venue:'Beso Buckhead'}});
+ await page.setViewportSize({width:375,height:812});await page.goto('/?e='+event);await page.locator('#grab').click();await page.locator('#name').fill('Metrics Review');await page.locator('#email').fill('metrics-review@example.com');await page.getByRole('button',{name:'Submit',exact:true}).click();
+ for(let i=1;i<=7;i++){await expect(page.locator('#qn')).toHaveText(i+' of 7');expect(await page.locator('#segs i').count()).toBe(7);await page.locator('.opt').first().click();await page.locator('#next').click();}
+ await expect(page.locator('#done')).toBeVisible();await expect(page.locator('#recap')).toContainText('First time tonight');await expect(page.locator('#recap')).toContainText('Definitely');
+ await expect.poll(async()=>{const r=await(await request.get('/api/admin/responses?event='+event)).json();return r.rows[0]?.completed;}).toBe(true);
+ const saved=await(await request.get('/api/admin/responses?event='+event)).json();expect(saved.rows[0].answers).toMatchObject({first_time_rimari:'First time tonight',purchase_intent:'Definitely'});
+ await page.goto('/admin');await page.locator('#password').fill(process.env.ADMIN_PASSWORD||'local-smoke-test-password');await page.getByRole('button',{name:'Sign In',exact:true}).click();await page.getByLabel('View Events',{exact:true}).selectOption(event);
+ await expect(page.locator('#rpBody')).toContainText('100% were new to Rimari');await expect(page.locator('#rpBody')).toContainText('100% likely to buy');
+ for(const button of [page.locator('#rpCsvBtn'),page.getByRole('button',{name:'Export Guest List',exact:true})]){const downloading=page.waitForEvent('download');await button.click();const download=await downloading;const csv=await readFile(await download.path(),'utf8');expect(csv).toContain('first_time_rimari');expect(csv).toContain('purchase_intent');expect(csv).toContain('First time tonight');expect(csv).toContain('Definitely');}
+ await page.locator('#rpPresentBtn').click();await page.getByRole('button',{name:'Next Slide',exact:true}).click();await expect(page.locator('#deckScale')).toContainText('100% were new to Rimari');await expect(page.locator('#deckScale')).toContainText('100% likely to buy');const dl=page.waitForEvent('download');await page.locator('#deckDl').click();const html=await readFile(await(await dl).path(),'utf8');expect(html).toContain('100% were new to Rimari');expect(html).toContain('100% likely to buy');
+});
