@@ -1,3 +1,4 @@
+import {manageReport} from "../../server/report-management.js";
 import {handleCommunications,handleUnsubscribe,registerEmailPreference} from '../../server/email.js';
 import { SURVEY_COOKIE, SURVEY_MAX_AGE, issueSurveyToken, hasSurveyAccess, issueSurveyInvite } from '../../server/survey-access.js';
 const BRAND = "rimari";
@@ -339,6 +340,7 @@ export async function onRequest({ request, env, waitUntil }) {
           "Set-Cookie": `${COOKIE}=; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=0`,
         });
       if (path.startsWith("/api/admin/contacts") || path.startsWith("/api/admin/email")) return await handleCommunications(request,env,url,path);
+      if (path.startsWith("/api/admin/report/")) return await manageReport(request,env,url,role);
       if (path.startsWith("/api/admin/sales")) return await adminSales(request,env,url,path,method,role);
       if (role !== "admin" && !["GET", "HEAD"].includes(method)) fail(403, "View-only access");
       if (path === "/api/admin/stock-requests" && method === "GET") {
@@ -605,7 +607,7 @@ async function adminSales(request,env,url,path,method,role) {
  }
  if(path==="/api/admin/sales/prices" && method==="PUT") return await saveBottlePrices(request,env,event);
  if(path==="/api/admin/sales" && method==="GET") {
-  const rows=await env.DB.prepare("SELECT id,product,quantity,tasted,unit_cents,created_at,voided_at,channel,expression FROM event_sales WHERE brand_id=? AND event_id=? ORDER BY created_at DESC").bind(BRAND,event).all();
+  const rows=await env.DB.prepare("SELECT id,product,quantity,tasted,unit_cents,created_at,voided_at,channel,expression,revision FROM event_sales WHERE brand_id=? AND event_id=? ORDER BY created_at DESC").bind(BRAND,event).all();
   return json({rows:rows.results,prices:await bottlePrices(env,event)});
  }
  fail(404,"Not found");

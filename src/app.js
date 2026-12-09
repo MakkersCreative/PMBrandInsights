@@ -1,3 +1,5 @@
+import {reportManagement} from "./report-management.js";
+import "./report-management.css";
 import {guestCommunications} from "./communications.js";
 import "./communications.css";
 import {salesDashboard} from "./sales.js";
@@ -1066,6 +1068,7 @@ async function boot(session) {
     c.append(list);return c;
   }
 
+  let reportTools;
   let salesUI = null,commsUI=null;
   /* Main render */
   function renderReport() {
@@ -1156,6 +1159,7 @@ async function boot(session) {
       salesUI.update(evMeta,list);
       commsUI ||= guestCommunications($r("report"));
       commsUI.update(evMeta);
+      if(CAN_MANAGE){reportTools ||= reportManagement($r("report"));reportTools.update(evMeta);}
       const shareNav=host.querySelector('.admin-nav a[href="/admin/card"]');
       if(shareNav){shareNav.textContent='Create QR Code';shareNav.onclick=e=>{e.preventDefault();salesUI.chooseQR();};}
     }
