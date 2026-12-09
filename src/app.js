@@ -1217,7 +1217,7 @@ async function boot(session) {
       if (evMeta.id && evMeta.id !== "unassigned") {
         n.querySelector("h3").textContent = "Ready for guests";
         n.querySelector("p").textContent =
-          "Print the event QR code below. Every guest who scans it is filed under this event, and results show up here live.";
+          "Show the QR code from Tasting Home. Every guest who scans it is filed under this event, and results show up here live.";
         b1.textContent = "Edit Event";
         body.append(stockRequestCard(evMeta.id));
         if (CAN_MANAGE) body.append(qrCard(evMeta));

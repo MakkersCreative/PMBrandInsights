@@ -355,7 +355,7 @@ export async function onRequest({ request, env, waitUntil }) {
         )
           .bind(BRAND)
           .all();
-        return json(await Promise.all(r.results.filter(e=>role==="admin"||(!e.id.startsWith("archive_")&&!/test/i.test(e.id+" "+e.name))).map(async e=>{const v=await publicEvent(e,env);if(e.id.startsWith("archive_"))v.name="Rimari Tequila Tasting (Archived "+new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}).format(new Date(e.created_at)).replace(" at ",", ")+")";return v;})));
+        return json(await Promise.all(r.results.filter(e=>role==="admin"||(e.id!=="rimari_first"&&!e.id.startsWith("archive_")&&!/test/i.test(e.id+" "+e.name))).map(async e=>{const v=await publicEvent(e,env);if(e.id.startsWith("archive_"))v.name="Rimari Tequila Tasting (Archived "+new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}).format(new Date(e.created_at)).replace(" at ",", ")+")";return v;})));
       }
       if (path === "/api/admin/events" && method === "POST") {
         const b = await input(request);

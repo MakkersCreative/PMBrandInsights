@@ -293,3 +293,12 @@ html:has(body[data-route="admin"]) { overscroll-behavior-y:contain; }
 .route-guest #welcome .email-opt-in{background:#fff;color:#171717;opacity:1;padding:14px;border-radius:14px;text-shadow:none}
 .route-guest #welcome .email-opt-in input{appearance:auto;accent-color:#00656c;opacity:1;min-width:22px;min-height:22px;outline:1px solid #555;outline-offset:1px}
 .rep-nav{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:12px!important}.rep-nav>.tag{align-self:flex-start}.rep-nav .admin-nav-controls{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px!important;width:100%}.rep-nav .admin-nav-controls>.chip{box-sizing:border-box;width:100%;height:48px;min-height:48px;margin:0;display:flex;align-items:center;justify-content:center;border-radius:14px;padding:10px;font-size:14px}
+/* Transparent opt-in, with contrast guaranteed by the dark sheet beneath it. */
+.route-guest #welcome{background:rgba(17,23,26,.94)}
+.route-guest #welcome h2,.route-guest #welcome .intro,.route-guest #welcome .grab,.route-guest #welcome .drag-zone::after{color:#f2f2f4}
+.route-guest #welcome .email-opt-in{background:transparent;color:#d4d4d8;padding:10px 0;border-radius:0;text-shadow:none;opacity:1}
+.route-guest #welcome .email-opt-in input{appearance:none;-webkit-appearance:none;box-sizing:border-box;width:22px;height:22px;min-width:22px;min-height:22px;border:1px solid #38c5b5;border-radius:5px;background:transparent;outline:0;position:relative}
+.route-guest #welcome .email-opt-in input:checked::after{content:'';position:absolute;left:7px;top:3px;width:5px;height:10px;border:solid #38c5b5;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.route-guest #welcome .email-opt-in input:focus-visible{outline:2px solid #f2f2f4;outline-offset:3px}
+.route-admin #rpBody>*+*{margin-top:12px}.route-admin #rpBody>.rgrid{margin-bottom:0;gap:12px}.route-admin .guest-communications{margin-top:12px;gap:12px}
+.route-admin .comms-controls select{flex:0 0 auto;min-width:145px;width:145px;padding-right:32px}.route-admin .comms-controls{flex-wrap:wrap}.route-admin .comms-controls>button{min-width:0}
