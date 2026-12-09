@@ -164,19 +164,19 @@ test("admin login, dashboard, event card, downloads, and logout", async ({
   await expect(page.locator('#deckScale .dk-brand-mark path').first()).toBeAttached();
   await page.locator('#deckScale .dk-slide').screenshot({path:'screenshots/slides-branding.png'});
   const slides = page.waitForEvent("download");
-  await page.locator("#deckDl").click();
-  expect((await slides).suggestedFilename()).toMatch(/\.html$/);
+  await page.setViewportSize({width:1440,height:1000});await page.locator("#deckDl").click();
+  expect((await slides).suggestedFilename()).toMatch(/\.pdf$/);
   await page.evaluate(() => {
     Object.defineProperty(navigator, "canShare", { configurable: true, value: () => true });
-    Object.defineProperty(navigator, "share", { configurable: true, value: async ({files}) => { window.sharedDeck = {name: files[0].name, text: await files[0].text()}; } });
+    Object.defineProperty(navigator, "share", { configurable: true, value: async ({files}) => { window.sharedDeck = {name: files[0].name, type: files[0].type}; } });
   });
   await page.locator("#deckShare").click();
-  await expect.poll(() => page.evaluate(() => window.sharedDeck?.name)).toMatch(/_recap\.html$/);
-  expect(await page.evaluate(() => window.sharedDeck.text)).toContain("<!doctype html>");
+  await expect.poll(() => page.evaluate(() => window.sharedDeck?.name)).toMatch(/_insights\.pdf$/);
+  expect(await page.evaluate(() => window.sharedDeck.type)).toBe("application/pdf");
   await page.evaluate(() => Object.defineProperty(navigator, "canShare", { configurable: true, value: () => false }));
   const sharedDownload = page.waitForEvent("download");
   await page.locator("#deckShare").click();
-  expect((await sharedDownload).suggestedFilename()).toMatch(/_recap\.html$/);
+  expect((await sharedDownload).suggestedFilename()).toMatch(/_insights\.pdf$/);
   await page.goto("/admin/card");
   await expect(page.locator(".tent")).toBeVisible();
   expect(await page.locator("#qr").evaluate((c) => c.width)).toBeGreaterThan(
@@ -394,8 +394,8 @@ test('rep can present results while raw survey results omit contacts and event c
   await page.locator('#rpPresentBtn').click();
   await expect(page.locator('#deckShare')).toBeVisible();
   const download = page.waitForEvent('download');
-  await page.locator('#deckDl').click();
-  expect((await download).suggestedFilename()).toMatch(/_recap\.html$/);
+  await page.setViewportSize({width:1440,height:1000});await page.locator('#deckDl').click();
+  expect((await download).suggestedFilename()).toMatch(/_insights\.pdf$/);
   await page.locator('#deckClose').click();
   await page.locator('#logout').click();
   await expect(page.locator('#login')).toBeVisible();

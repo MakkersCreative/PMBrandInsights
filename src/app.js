@@ -1,3 +1,4 @@
+import "./presentation-mobile.css";
 import {eventSubtitle} from "./event-subtitle.js";
 import "./rep-navigation.css";
 import {keepQRScreenAwake} from "./qr-wake-lock.js";
@@ -1683,8 +1684,9 @@ async function boot(session) {
 .dk-card{background:#F5F5F7;border-radius:22px;padding:24px 26px;display:flex;flex-direction:column}
 .dk-card .k{font-size:14px;font-weight:500;color:#6E6E73}
 .dk-card .h{font-size:30px;font-weight:700;letter-spacing:-.025em;line-height:1.1;margin:6px 0 16px}
+.dk-card>p{margin:0 0 12px;font-size:15px}
 .dk-card .h em{font-style:normal;color:#00848E}
-.dk-bars{display:flex;flex-direction:column;gap:11px;margin-top:auto}
+.dk-bars{display:flex;flex-direction:column;gap:11px;margin-top:12px}
 .dk-bar{display:grid;grid-template-columns:150px 1fr 74px;gap:14px;align-items:center;font-size:16px}
 .dk-bar .t{display:block;height:12px;background:#E5E5EA;border-radius:6px;overflow:hidden}
 .dk-bar .f{display:block;height:100%;background:#00848E;border-radius:0 6px 6px 0}
@@ -1768,7 +1770,7 @@ async function boot(session) {
     const D = deckData(list);
     const e = esc;
     const slideBrand = '<div class="dk-brand"><svg class="dk-brand-mark" viewBox="40 45 300 265" aria-hidden="true">' + document.getElementById("mark").innerHTML + '</svg><span>TEQUILA RIMARI</span></div>';
-    const when = [fmtDate(ev.date), ev.venue].filter(Boolean).join("  ·  ");
+    const when = eventSubtitle(ev);
     const bars = (rows, total) => {
       const max = Math.max(1, ...rows.map((r) => r.v)),
         tv = Math.max(...rows.map((r) => r.v));
@@ -1804,7 +1806,7 @@ async function boot(session) {
     const steps = [];
     if (D.emails)
       steps.push(
-        `Send the thank you email to all ${D.emails} guests this week while the tasting is fresh.`,
+        `Follow up with your ${D.emails} guest${D.emails===1?"":"s"} this week while the tasting is fresh.`,
       );
     if (D.pick.n)
       steps.push(
@@ -1815,8 +1817,8 @@ async function boot(session) {
     if (D.storeN || D.onlineN)
       steps.push(
         D.storeN >= D.onlineN
-          ? `Share these results with ${ev.venue || "the retailer"} to win shelf space and a repeat tasting. ${D.storeN} guests looked them up.`
-          : `Promote online ordering in follow ups. ${D.onlineN} guests went straight to an online shop.`,
+          ? `Share these results with ${ev.venue || "the retailer"} to win shelf space and a repeat tasting. ${D.storeN} guest${D.storeN===1?"":"s"} looked them up.`
+          : `Promote online ordering in follow ups. ${D.onlineN} guest${D.onlineN===1?"":"s"} went straight to an online shop.`,
       );
     if (D.ck.n && D.ck.first.k)
       steps.push(
@@ -1831,9 +1833,9 @@ async function boot(session) {
     <div class="dk-top"><div><div class="dk-eyebrow">Event recap</div><div class="dk-title">${e(ev.name || "Tasting results")}</div><div class="dk-meta">${e(when || "Tequila Rimari Blanco and Reposado")}</div></div>${slideBrand}</div>
     <div class="dk-stats">
       <div class="dk-stat"><div class="l">Guests reached</div><div class="v">${D.guests}</div><div class="s">shared their details</div></div>
-      <div class="dk-stat"><div class="l">Finished the survey</div><div class="v">${pct(D.done, D.guests)}%</div><div class="s">${D.done} of ${D.guests} guests</div></div>
+      <div class="dk-stat"><div class="l">Finished the survey</div><div class="v">${pct(D.done, D.guests)}%</div><div class="s">${D.done} of ${D.guests} guest${D.guests===1?"":"s"}</div></div>
       <div class="dk-stat"><div class="l">Emails collected</div><div class="v">${D.emails}</div><div class="s">opted in for follow up</div></div>
-      <div class="dk-stat"><div class="l">Clicked to buy</div><div class="v">${pct(D.buyers, D.guests)}%</div><div class="s">${D.buyers} guests looked to purchase</div></div>
+      <div class="dk-stat"><div class="l">Clicked to buy</div><div class="v">${pct(D.buyers, D.guests)}%</div><div class="s">${D.buyers} guest${D.buyers===1?"":"s"} looked to purchase</div></div>
     </div>
     <div class="dk-row">
       <div class="dk-card"><div class="k">Favorite Rimari</div><div class="h">${pickHead}</div>${bars(D.pick.rows, D.pick.n)}</div>
@@ -1843,9 +1845,9 @@ async function boot(session) {
     const s2 = `<section class="dk-slide">${samp}
     <div class="dk-top"><div><div class="dk-eyebrow">What we learned</div><div class="dk-title" style="font-size:44px;margin-bottom:0">What guests told us</div></div>${slideBrand}</div>
     <div class="dk-ins">
-      <div class="dk-in"><div class="k">Price they pay today</div><div class="h">Most pay <em>${e(D.pr.first.k || "n/a")}</em></div><div class="s">${D.pr.n ? pct(D.pr.first.v, D.pr.n) + "% of " + D.pr.n + " guests, per 750 ml bottle" : "No answers yet"}</div></div>
-      <div class="dk-in"><div class="k">Favorite cocktail</div><div class="h"><em>${e(D.ck.first.k || "n/a")}</em></div><div class="s">${D.ck.n ? pct(D.ck.first.v, D.ck.n) + "% of guests. Next: " + e(D.ck.second.k || "none") + " at " + pct(D.ck.second.v, D.ck.n) + "%" : "No answers yet"}</div></div>
-      <div class="dk-in"><div class="k">Favorite expression</div><div class="h"><em>${e(D.ex.first.k || "n/a")}</em></div><div class="s">${D.ex.n ? pct(D.ex.first.v, D.ex.n) + "% of guests, any brand" : "No answers yet"}</div></div>
+      <div class="dk-in"><div class="k">Price they pay today</div><div class="h">Most pay <em>${e(D.pr.first.k || "n/a")}</em></div><div class="s">${D.pr.n ? pct(D.pr.first.v, D.pr.n) + "% of " + D.pr.n + (D.pr.n===1?" guest":" guests") + ", per 750 ml bottle" : "No answers yet"}</div></div>
+      <div class="dk-in"><div class="k">Favorite cocktail</div><div class="h"><em>${e(D.ck.first.k || "n/a")}</em></div><div class="s">${D.ck.n ? pct(D.ck.first.v, D.ck.n) + "% of " + D.ck.n + (D.ck.n===1?" guest":" guests") + (pct(D.ck.second.v,D.ck.n)>0?". Next: " + e(D.ck.second.k) + " at " + pct(D.ck.second.v, D.ck.n) + "%":"") : "No answers yet"}</div></div>
+      <div class="dk-in"><div class="k">Favorite expression</div><div class="h"><em>${e(D.ex.first.k || "n/a")}</em></div><div class="s">${D.ex.n ? pct(D.ex.first.v, D.ex.n) + "% of " + D.ex.n + (D.ex.n===1?" guest":" guests") + ", any brand" : "No answers yet"}</div></div>
       <div class="dk-in"><div class="k">Where they like to drink</div><div class="h"><em>${e(SHORT[D.pl.first.k] || D.pl.first.k || "n/a")}</em></div><div class="s">${D.pl.n ? pct(D.pl.first.v, D.pl.n) + "% chose it first" : "No answers yet"}</div></div>
     </div>
     <div class="dk-next"><div class="k">Recommended next steps</div><ol>${steps
@@ -1867,6 +1869,7 @@ async function boot(session) {
     deckSlides = [],
     deckMeta = null,
     deckSample = false;
+  let deckPDF=null,pdfGeneration=0;
   function openDeck(extraSlides = []) {
     if(!Array.isArray(extraSlides))extraSlides=[];
     const list = currentList();
@@ -1889,22 +1892,16 @@ async function boot(session) {
       ov.innerHTML =
         "<style>" +
         DECK_CSS +
-        '</style><div class="deck-bar"><span class="deck-ttl" id="deckTtl"></span><div class="deck-acts"><button type="button" class="deck-b" id="deckShare">Share Slides</button><button type="button" class="deck-b" id="deckDl">Download Slides</button><button type="button" class="deck-b" id="deckPrint">Print Or Save PDF</button><button type="button" class="deck-b deck-x" id="deckClose" aria-label="Close Presentation">Done</button></div></div><div class="deck-stage" id="deckStage"><div class="deck-scale" id="deckScale"></div></div><div class="deck-nav"><button type="button" class="deck-arrow" id="deckPrev" aria-label="Previous Slide">‹</button><span id="deckNum"></span><button type="button" class="deck-arrow" id="deckNext" aria-label="Next Slide">›</button></div><div class="deck-print" id="deckPrintArea"></div>';
+        '</style><div class="deck-bar"><a href="#" class="deck-home" id="deckClose" aria-label="Close Presentation">‹ Dashboard</a><span class="deck-ttl" id="deckTtl"></span><div class="deck-acts"><button type="button" class="deck-b" id="deckShare">Share</button><button type="button" class="deck-b" id="deckDl">Download PDF</button></div><span class="deck-status" id="deckStatus" role="status"></span></div><div class="deck-stage" id="deckStage"><div class="deck-scale" id="deckScale"></div></div><div class="deck-nav"><button type="button" class="deck-arrow" id="deckPrev" aria-label="Previous Slide">‹</button><span id="deckNum"></span><button type="button" class="deck-arrow" id="deckNext" aria-label="Next Slide">›</button></div><div class="deck-print" id="deckPrintArea"></div>';
       document.body.append(ov);
       $r("deckPrev").addEventListener("click", () => goDeck(-1));
       $r("deckNext").addEventListener("click", () => goDeck(1));
-      $r("deckClose").addEventListener("click", closeDeck);
-      $r("deckPrint").addEventListener("click", () => {
-        try {
-          window.print();
-        } catch (_) {
-          toast(
-            "Printing is blocked here. Use Download Slides, then print that file.",
-          );
-        }
-      });
+      $r("deckClose").addEventListener("click", e=>{e.preventDefault();closeDeck();});
       $r("deckDl").addEventListener("click", downloadDeck);
       $r("deckShare").addEventListener("click", shareDeck);
+      let swipeStart=null;
+      $r("deckStage").addEventListener('touchstart',e=>{if(e.touches.length===1)swipeStart={x:e.touches[0].clientX,y:e.touches[0].clientY};else swipeStart=null;},{passive:true});
+      $r("deckStage").addEventListener('touchend',e=>{if(!swipeStart)return;const dx=e.changedTouches[0].clientX-swipeStart.x,dy=e.changedTouches[0].clientY-swipeStart.y;swipeStart=null;if(innerWidth<700&&Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.4)goDeck(dx<0?1:-1);},{passive:true});
       document.addEventListener("keydown", (e) => {
         if (!document.body.classList.contains("presenting")) return;
         if (e.key === "ArrowRight" || e.key === " ") {
@@ -1923,6 +1920,7 @@ async function boot(session) {
     document.body.classList.add("presenting");
     ov.hidden = false;
     showDeck();
+    prepareDeckPDF();
     $r("deckNext").focus();
   }
   function showDeck() {
@@ -1931,6 +1929,7 @@ async function boot(session) {
     $r("deckPrev").disabled = deckIdx === 0;
     $r("deckNext").disabled = deckIdx === deckSlides.length - 1;
     fitDeck();
+    $r("deckStage").scrollTop=0;
   }
   function goDeck(d) {
     const n = Math.min(deckSlides.length - 1, Math.max(0, deckIdx + d));
@@ -1942,6 +1941,7 @@ async function boot(session) {
   function fitDeck() {
     const st = $r("deckStage");
     if (!st) return;
+    if(innerWidth<700){const box=$r("deckScale");box.style.cssText="";const slide=box.querySelector(".dk-slide");if(slide)slide.style.minHeight=st.clientHeight+"px";return;}
     const sc = Math.min(st.clientWidth / 1280, st.clientHeight / 720);
     const box = $r("deckScale");
     box.style.transform = "scale(" + sc + ")";
@@ -1956,39 +1956,23 @@ async function boot(session) {
     if (ov) ov.hidden = true;
     $r("rpPresentBtn") && $r("rpPresentBtn").focus();
   }
-  function deckFile() {
-    const title = (deckMeta.name || "Event recap") + " | Tequila Rimari";
-    const doc =
-      '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' +
-      esc(title) +
-      "</title><style>" +
-      DECK_CSS +
-      "html,body{margin:0;background:#E8E8ED}body{padding:24px 0;display:flex;flex-direction:column;align-items:center;gap:24px}.dk-slide{box-shadow:0 20px 50px -30px rgba(0,0,0,.4);border-radius:12px}@page{size:1280px 720px;margin:0}@media print{html,body{background:#fff}body{padding:0;gap:0;display:block}.dk-slide{box-shadow:none;border-radius:0;page-break-after:always;break-after:page;-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body>" +
-      deckSlides.join("") +
-      "</body></html>";
-    return new File([doc], "rimari_" + slug(deckMeta.name) + "_recap.html", { type: "text/html" });
+  async function prepareDeckPDF(){
+    const generation=++pdfGeneration;deckPDF=null;
+    for(const id of ['deckShare','deckDl'])$r(id).disabled=true;
+    $r('deckStatus').textContent='Preparing landscape PDF…';
+    try{const {landscapePDF}=await import('./presentation-pdf.js');const file=await landscapePDF([...deckSlides],DECK_CSS,'rimari_'+slug(deckMeta.name)+'_insights.pdf');if(generation!==pdfGeneration)return;deckPDF=file;$r('deckStatus').textContent='PDF ready to share.';}
+    catch{if(generation===pdfGeneration)$r('deckStatus').textContent='Could not prepare PDF. Tap Share to retry.';}
+    finally{if(generation===pdfGeneration)for(const id of ['deckShare','deckDl'])$r(id).disabled=false;}
   }
-  async function shareDeck() {
-    const file = deckFile();
-    if (navigator.share && navigator.canShare?.({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file], title: (deckMeta.name || "Event") + " — Rimari recap" });
-      } catch (error) {
-        if (error.name !== "AbortError") toast("Sharing was unavailable. Use Download Slides or save a PDF.");
-      }
-      return;
-    }
-    await downloadDeck();
-    toast("Attach the downloaded slides to your message, or use Print Or Save PDF.");
+  async function shareDeck(){
+    if(!deckPDF){await prepareDeckPDF();return;}
+    if(navigator.share&&navigator.canShare?.({files:[deckPDF]})){
+      try{await navigator.share({files:[deckPDF],title:(deckMeta.name||'Event')+' — Rimari Insights'});}catch(error){if(error.name!=='AbortError')toast('Sharing unavailable. Please try again.');}
+    }else{await downloadDeck();toast('PDF downloaded. Open it to save or print.');}
   }
-  async function downloadDeck() {
-    const file = deckFile();
-    try {
-      await CAN_DL.save({ filename: file.name, data: file });
-    } catch (e) {
-      if (e && e.code !== "dismissed" && e.code !== "declined")
-        toast("Slides didn't download");
-    }
+  async function downloadDeck(){
+    if(!deckPDF){await prepareDeckPDF();return;}
+    try{await CAN_DL.save({filename:deckPDF.name,data:deckPDF});}catch(error){if(error.code!=='dismissed')toast('PDF could not download. Please try again.');}
   }
 
   $r("rpPresentBtn").addEventListener("click", openDeck);
