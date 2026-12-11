@@ -34,6 +34,8 @@ export async function staffCounter(token){
  let event;
  try{event=await req('event');title.textContent=event.name;meta.textContent=eventSubtitle(event);back.href='/rep/?e='+encodeURIComponent(event.id);}catch(e){status.textContent=message(e);main.append(status,node('a','btn ghost','Open Rep Handoff'));main.lastChild.href='/rep/';return;}
  const key='rimari_sale_'+token;
+ let confirming=false,confirmationTimer=null;
+ function clearConfirmation(){clearTimeout(confirmationTimer);confirmationTimer=null;confirming=false;const action=main.querySelector('.sales-actions button');if(action){action.textContent='Record Sale';action.disabled=busy||!ready();action.classList.remove('sale-confirmed');}}
  let channel=/\b(bar|restaurant|beso|lounge|tavern|bistro)\b/i.test(event.venue||'')?'on_premise':null,expression=null,product=null,pending=null,busy=false,last=null;
  const card=node('section','counter-card');
  const channelGroup=node('div','sales-channels');channelGroup.setAttribute('role','group');channelGroup.setAttribute('aria-label','Purchase Location');
@@ -49,30 +51,38 @@ export async function staffCounter(token){
   expressionTitle.textContent=channel==='off_premise'?'Which expression was purchased?':'Which expression was used?';
   expressionSection.hidden=!channel;servingSection.hidden=channel!=='on_premise'||!expression;priceSection.hidden=channel!=='off_premise';
   expressionGroup.replaceChildren();servings.replaceChildren();
-  for(const [value,name]of Object.entries(expressions)){const b=button(name,()=>{expression=value;product=channel==='off_premise'?value:null;sync();});b.setAttribute('aria-pressed',String(expression===value));expressionGroup.append(b);}
-  for(const [value,name]of [['cocktail','Cocktail'],['pour','Neat Pour']]){const b=button(name,()=>{product=value;sync();});b.setAttribute('aria-pressed',String(product===value));servings.append(b);}
-  const action=main.querySelector('.sales-actions button');if(action)action.disabled=busy||!ready();updateEstimate();
+  for(const [value,name]of Object.entries(expressions)){const b=button(name,()=>{clearConfirmation();expression=value;product=channel==='off_premise'?value:null;sync();});b.setAttribute('aria-pressed',String(expression===value));expressionGroup.append(b);}
+  for(const [value,name]of [['cocktail','Cocktail'],['pour','Neat Pour']]){const b=button(name,()=>{clearConfirmation();product=value;sync();});b.setAttribute('aria-pressed',String(product===value));servings.append(b);}
+  const action=main.querySelector('.sales-actions button');if(action)action.disabled=busy||confirming||!ready();updateEstimate();
  }
- for(const [value,name]of [['off_premise','Liquor Store / Bottle Shop'],['on_premise','Bar / Restaurant']]){const b=button(name,()=>{channel=value;expression=null;product=null;sync();});b.dataset.channel=value;channelGroup.append(b);}
+ for(const [value,name]of [['off_premise','Liquor Store / Bottle Shop'],['on_premise','Bar / Restaurant']]){const b=button(name,()=>{clearConfirmation();channel=value;expression=null;product=null;sync();});b.dataset.channel=value;channelGroup.append(b);}
  const qty=node('div','sales-quantity'),input=node('input');input.type='number';input.inputMode='numeric';input.min='1';input.max='99';input.value='1';input.setAttribute('aria-label','Quantity');
  const change=n=>{input.value=Math.min(99,Math.max(1,(Number(input.value)||1)+n));updateEstimate();};
  input.addEventListener('input',updateEstimate);
  const minus=button('−',()=>change(-1)),plus=button('+',()=>change(1));minus.setAttribute('aria-label','Decrease Quantity');plus.setAttribute('aria-label','Increase Quantity');qty.append(node('span',null,'Quantity'),minus,input,plus);
  const actions=node('div','sales-actions');
- const undo=button('Undo Last Sale',async()=>{if(!last||busy)return;busy=true;undo.disabled=true;try{await req('undo',{method:'POST',body:{id:last}});status.textContent='Sale removed.';last=null;undo.hidden=true;}catch(e){status.textContent=e.status===409?'Undo is available for two minutes after recording.':message(e);}finally{busy=false;undo.disabled=false;}});undo.hidden=true;
- function disable(value){busy=value;main.querySelectorAll('button,input').forEach(b=>b.disabled=value);if(!value){const action=actions.firstChild;if(action)action.disabled=!ready();}}
+ const undo=button('Undo Last Sale',async()=>{if(!last||busy)return;clearConfirmation();delete status.dataset.state;busy=true;undo.disabled=true;try{await req('undo',{method:'POST',body:{id:last}});status.textContent='Sale removed.';last=null;undo.hidden=true;}catch(e){status.textContent=e.status===409?'Undo is available for two minutes after recording.':message(e);}finally{busy=false;undo.disabled=false;}});undo.hidden=true;
+ function disable(value){busy=value;main.querySelectorAll('button,input').forEach(b=>b.disabled=value);if(!value){const action=actions.firstChild;if(action)action.disabled=confirming||!ready();}}
  const priceForm=bottlePriceForm(event.prices||{},async values=>{disable(true);try{await req('prices',{method:'PUT',body:values});event.prices=values;}finally{disable(false);}});priceSection.append(priceForm);
  drinkSection.append(drinkPriceForm(event.drink_prices,async values=>{disable(true);try{await req('drink-prices',{method:'PUT',body:values});event.drink_prices=values;updateEstimate();}finally{disable(false);}}));
  async function record(){
-  if(busy)return;
+  if(busy||confirming)return;
   if(!pending&&!ready()){status.textContent='Choose the purchase location, expression, and serving type first.';return;}
   const quantity=Number(input.value);if(!Number.isInteger(quantity)||quantity<1||quantity>99){status.textContent='Choose a quantity from 1 to 99.';return;}
   if(pending&&!pending.expression&&expression)pending.expression=expression;
   pending ||= {id:uid(),product,expression,quantity,tasted:true,channel};
   try{sessionStorage.setItem(key,JSON.stringify(pending));}catch{}
-  disable(true);status.textContent='Recording…';
-  try{const saved=await req('sales',{method:'POST',body:pending});last=pending.id;status.textContent=`${pending.quantity} × ${saleLabel({...pending,expression:saved.expression??null})} recorded.`;pending=null;try{sessionStorage.removeItem(key);}catch{}input.value='1';updateEstimate();undo.hidden=false;}
-  catch(e){status.textContent=message(e);}
+  clearConfirmation();disable(true);delete status.dataset.state;status.textContent='Recording…';actions.firstChild.textContent='Recording…';
+  try{
+   const saved=await req('sales',{method:'POST',body:pending}),recorded={...pending,expression:saved.expression??null};last=recorded.id;
+   const unit=drinkUnitPrice(recorded,event.drink_prices),label=saleLabel(recorded),confirmation=node('strong',null,`✓ ${recorded.quantity} × ${label} recorded.`);
+   status.replaceChildren(confirmation);status.dataset.state='success';if(unit!==null)status.append(node('span','sales-confirm-value',`${money(unit*recorded.quantity)} added to estimated drink value.`));
+   pending=null;try{sessionStorage.removeItem(key);}catch{}expression=null;product=null;input.value='1';drinkSection.open=false;confirming=true;sync();
+   actions.firstChild.textContent=`✓ ${recorded.quantity} ${label.replace(' · ',' ')}${recorded.quantity===1?'':'s'} Recorded`;actions.firstChild.classList.add('sale-confirmed');
+   confirmationTimer=setTimeout(clearConfirmation,1800);undo.hidden=false;
+   requestAnimationFrame(()=>{status.setAttribute('tabindex','-1');status.focus({preventScroll:true});status.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});});
+  }
+  catch(e){actions.firstChild.textContent='Record Sale';status.textContent=message(e);}
   finally{disable(false);retry.hidden=!pending;actions.hidden=!!pending;undo.hidden=!!pending||!last;}
  }
  actions.append(button('Record Sale',record,'btn sales-primary'));actions.firstChild.disabled=true;
