@@ -15,7 +15,7 @@ export async function manageReport(request,env,url,role){
   const archive='archive_'+b.id;
   await env.DB.batch([
    env.DB.prepare('INSERT INTO report_audit VALUES(?,?,?,?,?,?,?,?,?)').bind(b.id,'rimari',event,'reset',archive,JSON.stringify(e),'{}',reason,now),
-   env.DB.prepare('INSERT INTO events(id,brand_id,name,date,venue,url,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)').bind(archive,'rimari',('Archive · '+e.name+' · '+now.slice(0,16)).slice(0,120),e.date,e.venue,e.url,now,now),
+   env.DB.prepare('INSERT INTO events(id,brand_id,name,date,venue,url,created_at,updated_at,blanco_cocktail_price,blanco_neat_price,reposado_cocktail_price,reposado_neat_price) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').bind(archive,'rimari',('Archive · '+e.name+' · '+now.slice(0,16)).slice(0,120),e.date,e.venue,e.url,now,now,e.blanco_cocktail_price??null,e.blanco_neat_price??null,e.reposado_cocktail_price??null,e.reposado_neat_price??null),
    ...['responses','event_sales','stock_requests','email_campaigns'].map(table=>env.DB.prepare(`UPDATE ${table} SET event_id=? WHERE brand_id=? AND event_id=?`).bind(archive,'rimari',event)),
    env.DB.prepare('INSERT INTO sales_access(brand_id,event_id,version) VALUES(?,?,2) ON CONFLICT(brand_id,event_id) DO UPDATE SET version=version+1').bind('rimari',event)
   ]);

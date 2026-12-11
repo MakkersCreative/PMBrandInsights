@@ -1,3 +1,4 @@
+import {readDrinkPrices,saveDrinkPrices} from "../../server/drink-prices.js";
 import {manageReport} from "../../server/report-management.js";
 import {handleCommunications,handleUnsubscribe,registerEmailPreference} from '../../server/email.js';
 import { SURVEY_COOKIE, SURVEY_MAX_AGE, issueSurveyToken, hasSurveyAccess, issueSurveyInvite } from '../../server/survey-access.js';
@@ -609,10 +610,11 @@ async function adminSales(request,env,url,path,method,role) {
   const payload=event+":"+version+":"+expiry;
   return json({token:payload+":"+await sign(env,"staff:"+payload),expires_at:new Date(expiry).toISOString()});
  }
+ if(path==="/api/admin/sales/drink-prices" && method==="PUT") return await saveDrinkPrices(request,env,event);
  if(path==="/api/admin/sales/prices" && method==="PUT") return await saveBottlePrices(request,env,event);
  if(path==="/api/admin/sales" && method==="GET") {
   const rows=await env.DB.prepare("SELECT id,product,quantity,tasted,unit_cents,created_at,voided_at,channel,expression,revision FROM event_sales WHERE brand_id=? AND event_id=? ORDER BY created_at DESC").bind(BRAND,event).all();
-  return json({rows:rows.results,prices:await bottlePrices(env,event)});
+  return json({rows:rows.results,prices:await bottlePrices(env,event),drink_prices:await readDrinkPrices(env,event)});
  }
  fail(404,"Not found");
 }
@@ -625,7 +627,8 @@ async function staffSales(request,env,url,path,method) {
  if(!await equal(sig,await sign(env,"staff:"+event+":"+ver+":"+exp)))fail(403,"Invalid staff link");
  const e=await salesEvent(env,event);
  if(Number(ver)!==await accessVersion(env,event))fail(403,"This staff link was reset. Ask for the new QR code.");
- if(path==="/api/staff/event" && method==="GET")return json({...await publicEvent(e,env),prices:await bottlePrices(env,event)});
+ if(path==="/api/staff/event" && method==="GET")return json({...await publicEvent(e,env),prices:await bottlePrices(env,event),drink_prices:await readDrinkPrices(env,event)});
+ if(path==="/api/staff/drink-prices" && method==="PUT") return await saveDrinkPrices(request,env,event);
  if(path==="/api/staff/prices" && method==="PUT")return await saveBottlePrices(request,env,event);
  if(path==="/api/staff/sales" && method==="POST") {
   await limit(request,env,"staff-sales",1200);
