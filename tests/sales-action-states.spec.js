@@ -1,0 +1,10 @@
+import {test,expect} from '@playwright/test';
+test('both sales channels guide the next selection and brighten only when ready, including after a save',async({page,request})=>{
+ await request.post('/api/admin/login',{data:{password:process.env.ADMIN_PASSWORD||'local-smoke-test-password'}});const event='action_state_review';await request.post('/api/admin/events',{data:{id:event,name:'Action State Review',date:'2026-12-09',venue:'Beso Buckhead'}});const auth=await(await request.post('/api/admin/sales/access?event='+event,{data:{}})).json();await page.setViewportSize({width:375,height:812});await page.goto('/sales/#token='+encodeURIComponent(auth.token));
+ for(const channel of ['Bar / Restaurant','Liquor Store / Bottle Shop']){
+  await page.getByRole('button',{name:channel,exact:true}).click();await expect(page.getByRole('button',{name:'Choose Expression',exact:true})).toBeDisabled();await page.getByRole('button',{name:'Blanco',exact:true}).click();
+  if(channel==='Bar / Restaurant'){await expect(page.getByRole('button',{name:'Choose Serving',exact:true})).toBeDisabled();await page.getByRole('button',{name:'Cocktail',exact:true}).click();}
+  const save=page.getByRole('button',{name:'Record Sale',exact:true});await expect(save).toBeEnabled();expect(await save.evaluate(e=>getComputedStyle(e).backgroundColor)).toBe('rgb(0, 132, 142)');await save.click();await expect(page.locator('.sales-status')).toContainText('recorded');await expect(page.getByRole('button',{name:channel,exact:true})).toHaveAttribute('aria-pressed','true');await expect(page.getByRole('button',{name:'Undo Last Sale',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Choose Expression',exact:true})).toBeDisabled({timeout:3000});
+  await page.getByRole('button',{name:'Reposado',exact:true}).click();if(channel==='Bar / Restaurant'){await expect(page.getByRole('button',{name:'Choose Serving',exact:true})).toBeDisabled();await page.getByRole('button',{name:'Neat Pour',exact:true}).click();}await expect(page.getByRole('button',{name:'Record Sale',exact:true})).toBeEnabled();
+ }
+});

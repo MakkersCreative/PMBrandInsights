@@ -35,7 +35,7 @@ export async function staffCounter(token){
  try{event=await req('event');title.textContent=event.name;meta.textContent=eventSubtitle(event);back.href='/rep/?e='+encodeURIComponent(event.id);}catch(e){status.textContent=message(e);main.append(status,node('a','btn ghost','Open Rep Handoff'));main.lastChild.href='/rep/';return;}
  const key='rimari_sale_'+token;
  let confirming=false,confirmationTimer=null;
- function clearConfirmation(){clearTimeout(confirmationTimer);confirmationTimer=null;confirming=false;const action=main.querySelector('.sales-actions button');if(action){action.textContent='Record Sale';action.disabled=busy||!ready();action.classList.remove('sale-confirmed');}}
+ function clearConfirmation(){clearTimeout(confirmationTimer);confirmationTimer=null;confirming=false;main.querySelector('.sales-actions button')?.classList.remove('sale-confirmed');updateAction();}
  let channel=/\b(bar|restaurant|beso|lounge|tavern|bistro)\b/i.test(event.venue||'')?'on_premise':null,expression=null,product=null,pending=null,busy=false,last=null;
  const card=node('section','counter-card');
  const channelGroup=node('div','sales-channels');channelGroup.setAttribute('role','group');channelGroup.setAttribute('aria-label','Purchase Location');
@@ -45,7 +45,14 @@ export async function staffCounter(token){
  const priceSection=node('details','counter-prices');priceSection.id='bottlePrices';priceSection.append(node('summary',null,'Bottle Prices'));priceSection.open=false;
  const drinkSection=node('details','counter-prices');drinkSection.append(node('summary',null,'Optional Drink Prices'));let counterNote;const estimate=node('p','counter-drink-value');estimate.setAttribute('role','status');estimate.hidden=true;servingSection.append(drinkSection);
  function updateEstimate(){const unit=drinkUnitPrice({channel,expression,product},event.drink_prices);estimate.hidden=unit===null||!product;estimate.textContent=unit===null?'':`${input.value||1} × ${money(unit)} = ${money((Number(input.value)||1)*unit)}`;if(counterNote)counterNote.textContent=hasDrinkPrices(event.drink_prices)?'Optional drink value estimates recorded quantities using event prices. Store bottle value uses the saved shelf price. Undo is available for two minutes.':'Record completed purchases only. Store bottles use the saved shelf price; bar and restaurant drinks are counted without prices. Undo is available for two minutes.';}
- function ready(){return channel&&expression&&product;}
+ function ready(){return !!(channel&&expression&&product);}
+ function updateAction(){
+  const action=main.querySelector('.sales-actions button');if(!action)return;
+  action.disabled=busy||confirming||!ready();action.classList.toggle('sale-ready',!busy&&!confirming&&ready());
+  if(confirming)return;
+  action.textContent=busy&&pending?'Recording…':!channel?'Choose Purchase Location':!expression?'Choose Expression':channel==='on_premise'&&!product?'Choose Serving':'Record Sale';
+ }
+
  function sync(){
   channelGroup.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.channel===channel)));
   expressionTitle.textContent=channel==='off_premise'?'Which expression was purchased?':'Which expression was used?';
@@ -53,7 +60,7 @@ export async function staffCounter(token){
   expressionGroup.replaceChildren();servings.replaceChildren();
   for(const [value,name]of Object.entries(expressions)){const b=button(name,()=>{clearConfirmation();expression=value;product=channel==='off_premise'?value:null;sync();});b.setAttribute('aria-pressed',String(expression===value));expressionGroup.append(b);}
   for(const [value,name]of [['cocktail','Cocktail'],['pour','Neat Pour']]){const b=button(name,()=>{clearConfirmation();product=value;sync();});b.setAttribute('aria-pressed',String(product===value));servings.append(b);}
-  const action=main.querySelector('.sales-actions button');if(action)action.disabled=busy||confirming||!ready();updateEstimate();
+  updateAction();updateEstimate();
  }
  for(const [value,name]of [['off_premise','Liquor Store / Bottle Shop'],['on_premise','Bar / Restaurant']]){const b=button(name,()=>{clearConfirmation();channel=value;expression=null;product=null;sync();});b.dataset.channel=value;channelGroup.append(b);}
  const qty=node('div','sales-quantity'),input=node('input');input.type='number';input.inputMode='numeric';input.min='1';input.max='99';input.value='1';input.setAttribute('aria-label','Quantity');
@@ -61,8 +68,8 @@ export async function staffCounter(token){
  input.addEventListener('input',updateEstimate);
  const minus=button('−',()=>change(-1)),plus=button('+',()=>change(1));minus.setAttribute('aria-label','Decrease Quantity');plus.setAttribute('aria-label','Increase Quantity');qty.append(node('span',null,'Quantity'),minus,input,plus);
  const actions=node('div','sales-actions');
- const undo=button('Undo Last Sale',async()=>{if(!last||busy)return;clearConfirmation();delete status.dataset.state;busy=true;undo.disabled=true;try{await req('undo',{method:'POST',body:{id:last}});status.textContent='Sale removed.';last=null;undo.hidden=true;}catch(e){status.textContent=e.status===409?'Undo is available for two minutes after recording.':message(e);}finally{busy=false;undo.disabled=false;}});undo.hidden=true;
- function disable(value){busy=value;main.querySelectorAll('button,input').forEach(b=>b.disabled=value);if(!value){const action=actions.firstChild;if(action)action.disabled=confirming||!ready();}}
+ const undo=button('Undo Last Sale',async()=>{if(!last||busy)return;clearConfirmation();delete status.dataset.state;busy=true;updateAction();undo.disabled=true;try{await req('undo',{method:'POST',body:{id:last}});status.textContent='Sale removed.';last=null;undo.hidden=true;}catch(e){status.textContent=e.status===409?'Undo is available for two minutes after recording.':message(e);}finally{busy=false;updateAction();undo.disabled=false;}});undo.hidden=true;
+ function disable(value){busy=value;main.querySelectorAll('button,input').forEach(b=>b.disabled=value);updateAction();}
  const priceForm=bottlePriceForm(event.prices||{},async values=>{disable(true);try{await req('prices',{method:'PUT',body:values});event.prices=values;}finally{disable(false);}});priceSection.append(priceForm);
  drinkSection.append(drinkPriceForm(event.drink_prices,async values=>{disable(true);try{await req('drink-prices',{method:'PUT',body:values});event.drink_prices=values;updateEstimate();}finally{disable(false);}}));
  async function record(){

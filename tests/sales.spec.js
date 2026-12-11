@@ -57,7 +57,7 @@ test('third handoff button signs the rep in before recording sales, independent 
  await page.goto('/rep/?e=rimari_first');await expect(page.locator('#recordSales')).toHaveAttribute('href',/\/sales\/\?e=rimari_first$/);await page.locator('#recordSales').click();
  await expect(page.getByRole('heading',{name:'Every pour. Every purchase.'})).toBeVisible();
  await page.getByLabel('Rep password',{exact:true}).fill(viewerPassword);await page.getByRole('button',{name:'Open Sales Counter',exact:true}).click();
- await expect(page.getByRole('button',{name:'Record Sale',exact:true})).toBeVisible();
+ await expect(page.locator('.sales-actions button')).toBeVisible();
  expect((await page.request.get('/api/admin/session')).status()).toBe(200);
  expect(new URL(page.url()).hash).toContain('token=');
  await page.screenshot({path:'screenshots/rimari-rep-three-actions.png',fullPage:true});
@@ -76,8 +76,8 @@ test('rep saves store bottle prices; drinks require an expression and never cont
  await page.getByRole('button',{name:'Blanco',exact:true}).click();await page.getByLabel('Quantity',{exact:true}).fill('2');await page.getByRole('button',{name:'Record Sale',exact:true}).click();await expect(page.locator('.sales-status')).toContainText('2 × Blanco Bottle');
  await page.screenshot({path:'screenshots/rimari-store-bottle-prices.png',fullPage:true});
  await page.getByLabel('Blanco Bottle Price',{exact:true}).fill('59');await page.getByRole('button',{name:'Save Bottle Prices',exact:true}).click();await expect(page.locator('.bottle-prices .sales-price-status')).toContainText('saved');
- await page.getByRole('button',{name:'Bar / Restaurant',exact:true}).click();await expect(page.getByRole('heading',{name:'Which expression was used?',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Record Sale',exact:true})).toBeDisabled();
- await page.getByRole('button',{name:'Reposado',exact:true}).click();await expect(page.getByRole('button',{name:'Record Sale',exact:true})).toBeDisabled();await page.getByRole('button',{name:'Cocktail',exact:true}).click();await page.getByRole('button',{name:'Record Sale',exact:true}).click();await expect(page.locator('.sales-status')).toContainText('Reposado · Cocktail');
+ await page.getByRole('button',{name:'Bar / Restaurant',exact:true}).click();await expect(page.getByRole('heading',{name:'Which expression was used?',exact:true})).toBeVisible();await expect(page.locator('.sales-actions button')).toBeDisabled();
+ await page.getByRole('button',{name:'Reposado',exact:true}).click();await expect(page.locator('.sales-actions button')).toBeDisabled();await page.getByRole('button',{name:'Cocktail',exact:true}).click();await page.getByRole('button',{name:'Record Sale',exact:true}).click();await expect(page.locator('.sales-status')).toContainText('Reposado · Cocktail');
  await page.getByRole('button',{name:'Blanco',exact:true}).click();await page.getByRole('button',{name:'Neat Pour',exact:true}).click();await page.getByRole('button',{name:'Record Sale',exact:true}).click();await expect(page.locator('.sales-status')).toContainText('Blanco · Neat Pour');
  await expect(page.getByLabel('Blanco Bottle Price',{exact:true})).toBeHidden();
  for(const width of [320,430]){await page.setViewportSize({width,height:932});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
