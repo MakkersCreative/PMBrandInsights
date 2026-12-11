@@ -128,7 +128,7 @@ export function salesDashboard({report,body,canManage,qr,surveyLink,presentEvent
  }
  function render(){
   panel.replaceChildren();const t=totals(),kpis=node('div','kpis');
-  for(const [label,value] of [['Store Bottles Sold',t.bottles],['Cocktails Sold',t.cocktails],['Neat Pours Sold',t.pours],['Bottle Retail Sales',t.valueLabel]]){const c=node('div','card');c.append(node('p','sub',label),node('h2',null,String(value)));kpis.append(c);}
+  for(const [label,value] of [['Store Bottles Sold',t.bottles],['Bottle Retail Sales',t.valueLabel],['Neat Pours Sold',t.pours],['Cocktails Sold',t.cocktails]]){const c=node('div','card');c.append(node('p','sub',label),node('h2',null,String(value)));kpis.append(c);}
   panel.append(kpis,node('p','sub','Store bottle value uses the shelf price recorded at the time of sale, before tax. '+(hasDrinkPrices(data.drink_prices)?'Optional drink value is estimated separately.':'Drinks are counted by expression and serving type, without prices.')+' This is retail sales value, not brand revenue.'+(t.unpriced?` ${t.unpriced} store ${t.unpriced===1?'bottle has':'bottles have'} no recorded price and ${t.unpriced===1?'is':'are'} excluded from the value.`:'')));
   if(hasDrinkPrices(data.drink_prices)){
    const d=drinkTotals(data.rows,data.drink_prices),c=node('section','card drink-value-card');c.append(node('h3',null,'Estimated Drink Value'),node('h2',null,d.value===null?'No priced drinks recorded yet':money(d.value)),node('p','sub','Recorded quantity multiplied by the optional event price. This is an estimate, not brand revenue.'));
