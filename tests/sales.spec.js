@@ -48,7 +48,7 @@ test('event sales separate purchase locations, freeze prices, prevent duplicates
  expect((await viewer.request.post('/api/admin/sales/access?event='+event,{data:{}})).status()).toBe(200);
  expect((await viewer.request.post('/api/admin/sales/access?event='+event,{data:{reset:true}})).status()).toBe(403);
  expect((await viewer.request.put('/api/admin/sales/prices?event='+event,{data:{blanco:5200,reposado:5700}})).status()).toBe(200);
- const rep=await viewer.newPage();await rep.goto('/admin/rep?e='+event);await rep.getByRole('button',{name:'Event Sales',exact:true}).click();await expect(rep.locator('#salesCsvBtn')).toBeVisible();await expect(rep.getByRole('button',{name:'Set Bottle Prices'})).toBeVisible();
+ const rep=await viewer.newPage();await rep.goto('/admin/rep?e='+event);await rep.getByRole('button',{name:'Event Sales',exact:true}).click();await expect(rep.locator('#salesCsvBtn')).toBeVisible();await expect(rep.getByRole('button',{name:'Set Bottle Prices'})).toBeHidden();
  await request.post('/api/admin/sales/access?event='+event,{data:{reset:true}});expect((await request.post('/api/staff/sales',{headers,data:{...sale,id:saleId()}})).status()).toBe(403);
  await viewer.close();
 });
@@ -90,7 +90,7 @@ test('rep saves store bottle prices; drinks require an expression and never cont
  const guestPrice=await page.request.put('/api/staff/prices',{data:{blanco:100,reposado:100}});expect(guestPrice.status()).toBe(403);
  await page.goto('/admin/rep?e='+event);await page.locator('#password').fill(viewerPassword);await page.getByRole('button',{name:'Sign In',exact:true}).click();await page.getByRole('button',{name:'Event Sales',exact:true}).click();
  await expect(page.locator('.sales-panel')).toContainText('$110.00');await expect(page.locator('.sales-panel')).toContainText('1 store bottle has no recorded price');await expect(page.locator('.sales-expression-summary')).toContainText('Reposado');
- await expect(page.getByRole('button',{name:'Set Bottle Prices'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Set Bottle Prices'})).toBeHidden();
  await page.screenshot({path:'screenshots/rimari-sales-expression-summary.png',fullPage:true});
  const downloading=page.waitForEvent('download');await page.locator('#salesCsvBtn').click();const download=await downloading;const stream=await download.createReadStream();let csv='';for await(const chunk of stream)csv+=chunk.toString();expect(csv).toContain('expression');expect(csv).toContain('"55.00"');expect(csv).toContain('Reposado');
 });

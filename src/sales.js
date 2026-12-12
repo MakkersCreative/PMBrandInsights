@@ -111,7 +111,7 @@ export function salesDashboard({report,body,canManage,qr,surveyLink,presentEvent
  presentAction.id='salesPresentBtn';presentAction.classList.add('sales-header-action');presentAction.onclick=present;
  report.querySelector('#rpPresentBtn').after(presentAction);
  function switchMode(value){mode=value;updateVisibility();if(mode==='sales')load();}
- function updateVisibility(){exportAction.hidden=mode!=='sales';presentAction.hidden=mode!=='sales';exportAction.disabled=presentAction.disabled=!data;body.hidden=mode==='sales';panel.hidden=mode!=='sales';report.classList.toggle('sales-active',mode==='sales');fb.setAttribute('aria-pressed',String(mode==='feedback'));sales.setAttribute('aria-pressed',String(mode==='sales'));}
+ function updateVisibility(){exportAction.hidden=mode!=='sales';presentAction.hidden=mode!=='sales';exportAction.disabled=presentAction.disabled=!data;body.hidden=mode==='sales';panel.hidden=mode!=='sales';report.classList.toggle('sales-active',mode==='sales');report.classList.toggle('rep-sales-view',mode==='sales'&&!canManage);fb.setAttribute('aria-pressed',String(mode==='feedback'));sales.setAttribute('aria-pressed',String(mode==='sales'));}
  let refreshing=false;
  async function load(force=false){
   if(refreshing && !force)return;
@@ -141,6 +141,7 @@ export function salesDashboard({report,body,canManage,qr,surveyLink,presentEvent
   const breakdown=node('section','card sales-expression-summary');breakdown.append(node('h3',null,'On-Premise By Expression'));
   const table=node('table');const head=node('tr');for(const label of ['Expression','Cocktails','Neat Pours'])head.append(node('th',null,label));const thead=node('thead');thead.append(head);table.append(thead);const tbody=node('tbody');
   for(const [value,label]of [...Object.entries(expressions),[null,'Not Recorded']]){const rows=t.drinks.filter(r=>r.expression===value||(!r.expression&&value===null));if(value===null&&!rows.length)continue;const tr=node('tr');tr.append(node('th',null,label));for(const product of ['cocktail','pour'])tr.append(node('td',null,String(rows.filter(r=>r.product===product).reduce((n,r)=>n+r.quantity,0))));tbody.append(tr);}table.append(tbody);breakdown.append(table);panel.append(breakdown);
+  if(canManage){
   const controls=node('div','btnrow');
   controls.append(button('Open Sales Counter',()=>openCounter()));
   const refresh=button('Refresh sales',()=>load(true),'btn ghost sales-refresh');
@@ -148,6 +149,7 @@ export function salesDashboard({report,body,canManage,qr,surveyLink,presentEvent
   const prices=button('Set Bottle Prices',()=>{const {content}=sheet('Bottle Prices');content.append(bottlePriceForm(data.prices,async values=>{await api('/api/admin/sales/prices?event='+event.id,{method:'PUT',body:values});await load();}));},'btn ghost sales-price-button');controls.append(prices);
   controls.append(refresh);
   controls.append(button('Set Drink Prices',()=>{const {content}=sheet('Optional Drink Prices');content.append(drinkPriceForm(data.drink_prices,async values=>{await api('/api/admin/sales/drink-prices?event='+event.id,{method:'PUT',body:values});await load();}));},'btn ghost sales-price-button'));
+  }
   const recent=node('div','card sales-history');recent.append(node('h3',null,'Recent sales'));
   if(!t.rows.length)recent.append(node('p','sub','No sales recorded for this event yet.'));
   for(const r of t.rows.slice(0,30)){const line=node('div','sales-line');line.append(node('strong',null,`${r.quantity} × ${saleLabel(r)}`),node('span','sub',`${channels[r.channel]} · ${r.tasted?'Tasting-linked':'No / Unsure'} · ${new Date(r.created_at).toLocaleString()}`));recent.append(line);}panel.append(recent);

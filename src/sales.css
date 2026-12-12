@@ -6,3 +6,5 @@
 .drink-price-input{position:relative;display:inline-flex;align-items:center}.drink-price-input>span{position:absolute;left:12px;color:var(--muted);pointer-events:none}.drink-price-input input{padding-left:26px}
 .sales-status[data-state=success]{padding:16px;border-radius:16px;background:color-mix(in srgb,var(--teal) 10%,var(--surface));border:1px solid var(--teal);color:var(--ink);line-height:1.5;text-align:center;outline:none}.sales-confirm-value{display:block;font-size:14px;font-weight:500;margin-top:6px}.sales-actions .sale-confirmed:disabled{opacity:1;background:var(--teal);color:var(--on-teal,#fff);cursor:default}
 .sales-counter .sales-actions .sales-primary.sale-ready:not(:disabled){background:#00848e;color:#fff;opacity:1;cursor:pointer}.sales-counter .sales-actions .sales-primary:not(.sale-confirmed):disabled{background:var(--fill);color:var(--muted);opacity:1;cursor:default}
+/* Keep the rep sales report focused on results; contacts remain in Customer Feedback. */
+.rep-sales-view .guest-communications{display:none!important}
