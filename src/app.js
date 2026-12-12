@@ -1868,7 +1868,8 @@ async function boot(session) {
   let deckIdx = 0,
     deckSlides = [],
     deckMeta = null,
-    deckSample = false;
+    deckSample = false,
+    deckKind = "customer_feedback";
   let deckPDF=null,pdfGeneration=0;
   function openDeck(extraSlides = []) {
     if(!Array.isArray(extraSlides))extraSlides=[];
@@ -1879,7 +1880,8 @@ async function boot(session) {
     }
     deckMeta = LAST_META || { name: "Tasting results" };
     deckSample = rpSample;
-    deckSlides = [...(list.length ? deckHTML(list,deckMeta,deckSample) : []),...extraSlides];
+    deckKind = extraSlides.length ? "event_sales" : "customer_feedback";
+    deckSlides = extraSlides.length ? [...extraSlides] : deckHTML(list,deckMeta,deckSample);
     deckSlides=deckSlides.map((slide,i)=>slide.replace(/<span>\d+ of 2<\/span>/,`<span>${i+1} of ${deckSlides.length}</span>`));
     deckIdx = 0;
     let ov = $r("deck");
@@ -1960,14 +1962,14 @@ async function boot(session) {
     const generation=++pdfGeneration;deckPDF=null;
     for(const id of ['deckShare','deckDl'])$r(id).disabled=true;
     $r('deckStatus').textContent='Preparing landscape PDF…';
-    try{const {landscapePDF}=await import('./presentation-pdf.js');const file=await landscapePDF([...deckSlides],DECK_CSS,'rimari_'+slug(deckMeta.name)+'_insights.pdf');if(generation!==pdfGeneration)return;deckPDF=file;$r('deckStatus').textContent='PDF ready to share.';}
+    try{const {landscapePDF}=await import('./presentation-pdf.js');const file=await landscapePDF([...deckSlides],DECK_CSS,'rimari_'+slug(deckMeta.name)+'_'+deckKind+'_insights.pdf');if(generation!==pdfGeneration)return;deckPDF=file;$r('deckStatus').textContent='PDF ready to share.';}
     catch{if(generation===pdfGeneration)$r('deckStatus').textContent='Could not prepare PDF. Tap Share to retry.';}
     finally{if(generation===pdfGeneration)for(const id of ['deckShare','deckDl'])$r(id).disabled=false;}
   }
   async function shareDeck(){
     if(!deckPDF){await prepareDeckPDF();return;}
     if(navigator.share&&navigator.canShare?.({files:[deckPDF]})){
-      try{await navigator.share({files:[deckPDF],title:(deckMeta.name||'Event')+' — Rimari Insights'});}catch(error){if(error.name!=='AbortError')toast('Sharing unavailable. Please try again.');}
+      try{await navigator.share({files:[deckPDF],title:(deckMeta.name||'Event')+' — '+(deckKind==='event_sales'?'Event Sales':'Customer Feedback')});}catch(error){if(error.name!=='AbortError')toast('Sharing unavailable. Please try again.');}
     }else{await downloadDeck();toast('PDF downloaded. Open it to save or print.');}
   }
   async function downloadDeck(){
