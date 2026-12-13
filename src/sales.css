@@ -8,3 +8,5 @@
 .sales-counter .sales-actions .sales-primary.sale-ready:not(:disabled){background:#00848e;color:#fff;opacity:1;cursor:pointer}.sales-counter .sales-actions .sales-primary:not(.sale-confirmed):disabled{background:var(--fill);color:var(--muted);opacity:1;cursor:default}
 /* Keep the rep sales report focused on results; contacts remain in Customer Feedback. */
 .rep-sales-view .guest-communications{display:none!important}
+
+.sales-date{gap:6px;margin-bottom:24px}.sales-date input,.sales-sheet input[type=date]{width:170px;min-width:0}.sales-edit-date{justify-self:start;border:0;background:none;color:var(--teal);font:14px var(--ui);padding:8px 0;min-height:44px;cursor:pointer}

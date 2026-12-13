@@ -1667,8 +1667,13 @@ async function boot(session) {
   const DECK_CSS = `
 .dk-slide{width:1280px;height:720px;box-sizing:border-box;background:#fff;color:#1D1D1F;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter","Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased;padding:64px 72px;position:relative;overflow:hidden;display:flex;flex-direction:column;letter-spacing:-.01em}
 .dk-slide *{box-sizing:border-box}
-.dk-sales .dk-title{font-size:44px;max-width:850px;overflow-wrap:anywhere}
-.dk-sales .dk-stat .v{font-size:56px}
+.dk-sales-summary .sales-hero{margin-top:20px}
+.dk-sales-summary .sales-hero .h{margin-bottom:8px}
+.dk-sales-summary .sales-hero>p{margin:12px 0 0}
+.dk-sales-summary .dk-stats{grid-template-columns:repeat(auto-fit,minmax(0,1fr));margin-top:16px}
+.dk-sales-summary .dk-stat .v{font-size:48px}
+.dk-sales-summary .dk-stat .sales-top-seller{font-size:30px;line-height:1.15}
+.dk-sales-summary .sales-insight{font-size:17px;margin:12px 0 0}
 .dk-top{display:flex;justify-content:space-between;align-items:flex-start}
 .dk-eyebrow{font-size:15px;font-weight:600;color:#B97A3E;letter-spacing:0}
 .dk-brand{display:flex;flex-direction:column;align-items:center;gap:10px;flex-shrink:0;min-width:160px;font-size:13px;font-weight:600;letter-spacing:.16em;color:#6E6E73}\n.dk-brand-mark{display:block;width:64px;height:58px;color:#B97A3E}
