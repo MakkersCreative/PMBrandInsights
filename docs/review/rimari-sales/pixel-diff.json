@@ -1,0 +1,498 @@
+[
+  {
+    "name": "1440-dark-counter.png",
+    "pixels": 54094,
+    "total": 1296000,
+    "changed": true
+  },
+  {
+    "name": "1440-dark-feedback-slide-1.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-dark-feedback-slide-2.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-dark-feedback-slide-3.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-dark-feedback.png",
+    "pixels": 0,
+    "total": 4538880,
+    "changed": false
+  },
+  {
+    "name": "1440-dark-guest-question-1.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-dark-guest-question-2.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-dark-guest-question-3.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-dark-guest-question-4.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-dark-guest-question-5.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-dark-guest-question-6.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-dark-guest-question-7.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-dark-guest-thanks.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-dark-guest-welcome.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-dark-login.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-dark-recent-sales.png",
+    "dimensions": [
+      1080,
+      269,
+      1080,
+      369
+    ],
+    "changed": true
+  },
+  {
+    "name": "1440-dark-rep-home.png",
+    "pixels": 10081,
+    "total": 1296000,
+    "changed": true
+  },
+  {
+    "name": "1440-dark-sales-slide-1.png",
+    "pixels": 80906,
+    "total": 1296000,
+    "changed": true
+  },
+  {
+    "name": "1440-dark-sales.png",
+    "dimensions": [
+      1440,
+      3015,
+      1440,
+      3115
+    ],
+    "changed": true
+  },
+  {
+    "name": "1440-light-counter.png",
+    "pixels": 12114,
+    "total": 1296000,
+    "changed": true
+  },
+  {
+    "name": "1440-light-feedback-slide-1.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-light-feedback-slide-2.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-light-feedback-slide-3.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-light-feedback.png",
+    "pixels": 0,
+    "total": 4538880,
+    "changed": false
+  },
+  {
+    "name": "1440-light-guest-question-1.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-light-guest-question-2.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-light-guest-question-3.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-light-guest-question-4.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-light-guest-question-5.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-light-guest-question-6.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-light-guest-question-7.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-light-guest-thanks.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-light-guest-welcome.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-light-login.png",
+    "pixels": 0,
+    "total": 1296000,
+    "changed": false
+  },
+  {
+    "name": "1440-light-recent-sales.png",
+    "dimensions": [
+      1080,
+      269,
+      1080,
+      369
+    ],
+    "changed": true
+  },
+  {
+    "name": "1440-light-rep-home.png",
+    "pixels": 10086,
+    "total": 1296000,
+    "changed": true
+  },
+  {
+    "name": "1440-light-sales-slide-1.png",
+    "pixels": 80906,
+    "total": 1296000,
+    "changed": true
+  },
+  {
+    "name": "1440-light-sales.png",
+    "dimensions": [
+      1440,
+      3015,
+      1440,
+      3115
+    ],
+    "changed": true
+  },
+  {
+    "name": "390-dark-counter.png",
+    "dimensions": [
+      390,
+      844,
+      390,
+      908
+    ],
+    "changed": true
+  },
+  {
+    "name": "390-dark-feedback-slide-1.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-dark-feedback-slide-2.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-dark-feedback-slide-3.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-dark-feedback.png",
+    "pixels": 0,
+    "total": 1986660,
+    "changed": false
+  },
+  {
+    "name": "390-dark-guest-question-1.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-dark-guest-question-2.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-dark-guest-question-3.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-dark-guest-question-4.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-dark-guest-question-5.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-dark-guest-question-6.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-dark-guest-question-7.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-dark-guest-thanks.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-dark-guest-welcome.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-dark-login.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-dark-recent-sales.png",
+    "dimensions": [
+      350,
+      257,
+      350,
+      395
+    ],
+    "changed": true
+  },
+  {
+    "name": "390-dark-rep-home.png",
+    "pixels": 6762,
+    "total": 329160,
+    "changed": true
+  },
+  {
+    "name": "390-dark-sales-slide-1.png",
+    "pixels": 32871,
+    "total": 329160,
+    "changed": true
+  },
+  {
+    "name": "390-dark-sales.png",
+    "dimensions": [
+      390,
+      3512,
+      390,
+      3650
+    ],
+    "changed": true
+  },
+  {
+    "name": "390-light-counter.png",
+    "dimensions": [
+      390,
+      844,
+      390,
+      908
+    ],
+    "changed": true
+  },
+  {
+    "name": "390-light-feedback-slide-1.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-light-feedback-slide-2.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-light-feedback-slide-3.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-light-feedback.png",
+    "pixels": 0,
+    "total": 1986660,
+    "changed": false
+  },
+  {
+    "name": "390-light-guest-question-1.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-light-guest-question-2.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-light-guest-question-3.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-light-guest-question-4.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-light-guest-question-5.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-light-guest-question-6.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-light-guest-question-7.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-light-guest-thanks.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-light-guest-welcome.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-light-login.png",
+    "pixels": 0,
+    "total": 329160,
+    "changed": false
+  },
+  {
+    "name": "390-light-recent-sales.png",
+    "dimensions": [
+      350,
+      257,
+      350,
+      395
+    ],
+    "changed": true
+  },
+  {
+    "name": "390-light-rep-home.png",
+    "pixels": 6762,
+    "total": 329160,
+    "changed": true
+  },
+  {
+    "name": "390-light-sales-slide-1.png",
+    "pixels": 32871,
+    "total": 329160,
+    "changed": true
+  },
+  {
+    "name": "390-light-sales.png",
+    "dimensions": [
+      390,
+      3512,
+      390,
+      3650
+    ],
+    "changed": true
+  }
+]

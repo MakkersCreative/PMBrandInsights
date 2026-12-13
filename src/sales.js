@@ -1,3 +1,4 @@
+import {displaySaleDate,saleDateLabel,compareSaleDates} from './sale-date.js';
 import {salesPresentation} from './sales-presentation.js';
 import {drinkPriceLabels,hasDrinkPrices,drinkUnitPrice,drinkTotals} from './drink-pricing.js';
 import {eventSubtitle} from "./event-subtitle.js";
@@ -68,6 +69,7 @@ export async function staffCounter(token){
  const change=n=>{input.value=Math.min(99,Math.max(1,(Number(input.value)||1)+n));updateEstimate();};
  input.addEventListener('input',updateEstimate);
  const minus=button('−',()=>change(-1)),plus=button('+',()=>change(1));minus.setAttribute('aria-label','Decrease Quantity');plus.setAttribute('aria-label','Increase Quantity');qty.append(node('span',null,'Quantity'),minus,input,plus);
+ const dateField=node('div','sales-date sales-prices'),dateLabel=node('label',null,'Sale date'),dateInput=node('input');dateInput.type='date';dateInput.value=event.date;dateInput.max=new Date().toISOString().slice(0,10);if(event.date)dateInput.min=new Date(Date.parse(event.date+'T12:00:00Z')-365*86400000).toISOString().slice(0,10);dateLabel.append(dateInput);dateField.append(dateLabel,node('p','sales-price-status','Defaults to the event date.'));
  const actions=node('div','sales-actions');
  const undo=button('Undo Last Sale',async()=>{if(!last||busy)return;clearConfirmation();delete status.dataset.state;busy=true;updateAction();undo.disabled=true;try{await req('undo',{method:'POST',body:{id:last}});status.textContent='Sale removed.';last=null;undo.hidden=true;}catch(e){status.textContent=e.status===409?'Undo is available for two minutes after recording.':message(e);}finally{busy=false;updateAction();undo.disabled=false;}});undo.hidden=true;
  function disable(value){busy=value;main.querySelectorAll('button,input').forEach(b=>b.disabled=value);updateAction();}
@@ -78,7 +80,8 @@ export async function staffCounter(token){
   if(!pending&&!ready()){status.textContent='Choose the purchase location, expression, and serving type first.';return;}
   const quantity=Number(input.value);if(!Number.isInteger(quantity)||quantity<1||quantity>99){status.textContent='Choose a quantity from 1 to 99.';return;}
   if(pending&&!pending.expression&&expression)pending.expression=expression;
-  pending ||= {id:uid(),product,expression,quantity,tasted:true,channel};
+    if(!dateInput.value||!dateInput.checkValidity()){status.textContent='Choose a valid sale date, no later than today and within 365 days before the event.';dateInput.reportValidity();return;}
+  pending ||= {id:uid(),product,expression,quantity,tasted:true,channel,sale_date:dateInput.value};
   try{sessionStorage.setItem(key,JSON.stringify(pending));}catch{}
   clearConfirmation();disable(true);delete status.dataset.state;status.textContent='Recording…';actions.firstChild.textContent='Recording…';
   try{
@@ -90,14 +93,14 @@ export async function staffCounter(token){
    confirmationTimer=setTimeout(clearConfirmation,1800);undo.hidden=false;
    requestAnimationFrame(()=>{status.setAttribute('tabindex','-1');status.focus({preventScroll:true});status.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});});
   }
-  catch(e){actions.firstChild.textContent='Record Sale';status.textContent=message(e);}
+  catch(e){actions.firstChild.textContent='Record Sale';status.textContent=e.status===400?'Choose a valid sale date, no later than today and within 365 days before the event.':message(e);}
   finally{disable(false);retry.hidden=!pending;actions.hidden=!!pending;undo.hidden=!!pending||!last;}
  }
  actions.append(button('Record Sale',record,'btn sales-primary'));actions.firstChild.disabled=true;
  const retry=button('Retry Unsaved Sale',record,'btn sales-primary');retry.hidden=true;
  try{pending=JSON.parse(sessionStorage.getItem(key));}catch{}
- if(pending){channel=pending.channel;expression=pending.expression||(channel==='off_premise'?pending.product:null);product=pending.product;input.value=pending.quantity;actions.hidden=true;retry.hidden=false;status.textContent='One sale is waiting to save. Retry it before recording another.';}
- card.append(node('h2',null,'Where was it bought?'),channelGroup,expressionSection,servingSection,priceSection,qty,estimate,actions,retry,status,undo);counterNote=node('p','counter-note');main.append(card,counterNote);sync();
+ if(pending){channel=pending.channel;expression=pending.expression||(channel==='off_premise'?pending.product:null);product=pending.product;input.value=pending.quantity;dateInput.value=pending.sale_date||event.date;actions.hidden=true;retry.hidden=false;status.textContent='One sale is waiting to save. Retry it before recording another.';}
+ card.append(node('h2',null,'Where was it bought?'),channelGroup,expressionSection,servingSection,priceSection,qty,dateField,estimate,actions,retry,status,undo);counterNote=node('p','counter-note');main.append(card,counterNote);sync();
 }
 export function salesDashboard({report,body,canManage,qr,surveyLink,presentEvent}){
  let mode='feedback',event=null,feedback=[],generation=0,data=null;
@@ -153,7 +156,12 @@ export function salesDashboard({report,body,canManage,qr,surveyLink,presentEvent
   }
   const recent=node('div','card sales-history');recent.append(node('h3',null,'Recent sales'));
   if(!t.rows.length)recent.append(node('p','sub','No sales recorded for this event yet.'));
-  for(const r of t.rows.slice(0,30)){const line=node('div','sales-line');line.append(node('strong',null,`${r.quantity} × ${saleLabel(r)}`),node('span','sub',`${channels[r.channel]} · ${r.tasted?'Tasting-linked':'No / Unsure'} · ${new Date(r.created_at).toLocaleString()}`));recent.append(line);}panel.append(recent);
+  for(const r of [...t.rows].sort(compareSaleDates(event)).slice(0,30)){const line=node('div','sales-line');line.append(node('strong',null,`${r.quantity} × ${saleLabel(r)}`),node('span','sub',`${channels[r.channel]} · ${r.tasted?'Tasting-linked':'No / Unsure'} · ${saleDateLabel(r,event)}`),button('Edit date',()=>editDate(r),'sales-edit-date'));recent.append(line);}panel.append(recent);
+ }
+ function editDate(sale){
+  const {d,content}=sheet('Edit date'),form=node('form','sales-prices'),label=node('label',null,'Sale date'),input=node('input');input.type='date';input.required=true;input.value=displaySaleDate(sale,event);input.max=new Date().toISOString().slice(0,10);if(event.date)input.min=new Date(Date.parse(event.date+'T12:00:00Z')-365*86400000).toISOString().slice(0,10);label.append(input);
+  const save=button('Save date',()=>{},'btn sales-primary');save.type='submit';const status=node('p','sales-price-status');status.setAttribute('role','status');form.append(label,save,status);content.append(form);
+  form.onsubmit=async ev=>{ev.preventDefault();save.disabled=true;try{await api('/api/admin/sales/date?event='+encodeURIComponent(event.id),{method:'PATCH',body:{id:sale.id,sale_date:input.value}});d.close();await load(true);}catch(error){status.textContent=error.status===400?'Choose a valid sale date, no later than today and within 365 days before the event.':'Could not save the date. Please try again.';}finally{save.disabled=false;}};
  }
  async function access(reset=false){return api('/api/admin/sales/access?event='+event.id,{method:'POST',body:{reset}});}
  const staffURL=token=>location.origin+'/sales/#token='+encodeURIComponent(token);
@@ -169,7 +177,7 @@ export function salesDashboard({report,body,canManage,qr,surveyLink,presentEvent
    if(a)content.append(node('p','sub','Anyone with this QR can record sales for this event. Share with staff only.'),button('Reset staff access',async()=>{if(!confirm('Disable all existing staff QR codes for this event?'))return;await access(true);await showQR(type,content);}));
   }catch{content.replaceChildren(node('p','sub','Couldn’t create QR code. Try again.'));}
  }
- function exportCSV(){const header=['event_id','event_name','date','venue','sale_id','product','quantity','tasted_today','unit_price_usd','recorded_at','voided_at','purchase_location','expression','event_drink_price_usd','estimated_drink_value_usd'];const rows=data.rows.map(r=>[event.id,event.name,event.date,event.venue,r.id,r.product,r.quantity,r.tasted?'Yes':'No / Unsure',r.channel!=='off_premise'||r.unit_cents===null?'':(r.unit_cents/100).toFixed(2),r.created_at,r.voided_at||'',channels[r.channel],expressions[r.expression]||'Not Recorded',drinkUnitPrice(r,data.drink_prices)===null?'':(drinkUnitPrice(r,data.drink_prices)/100).toFixed(2),r.voided_at||drinkUnitPrice(r,data.drink_prices)===null?'':(drinkUnitPrice(r,data.drink_prices)*r.quantity/100).toFixed(2)]);const csv=[header,...rows].map(r=>r.map(v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n');downloads.save({filename:`rimari-sales-${event.id}.csv`,data:new Blob([csv],{type:'text/csv;charset=utf-8'})});}
+ function exportCSV(){const header=['event_id','event_name','date','venue','sale_id','product','quantity','tasted_today','unit_price_usd','recorded_at','voided_at','purchase_location','expression','event_drink_price_usd','estimated_drink_value_usd','sale_date'];const rows=data.rows.map(r=>[event.id,event.name,event.date,event.venue,r.id,r.product,r.quantity,r.tasted?'Yes':'No / Unsure',r.channel!=='off_premise'||r.unit_cents===null?'':(r.unit_cents/100).toFixed(2),r.created_at,r.voided_at||'',channels[r.channel],expressions[r.expression]||'Not Recorded',drinkUnitPrice(r,data.drink_prices)===null?'':(drinkUnitPrice(r,data.drink_prices)/100).toFixed(2),r.voided_at||drinkUnitPrice(r,data.drink_prices)===null?'':(drinkUnitPrice(r,data.drink_prices)*r.quantity/100).toFixed(2),displaySaleDate(r,event)]);const csv=[header,...rows].map(r=>r.map(v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n');downloads.save({filename:`rimari-sales-${event.id}.csv`,data:new Blob([csv],{type:'text/csv;charset=utf-8'})});}
  function present(){
   const mark=document.getElementById('mark');
   const logo=mark?'<div class="dk-brand"><svg class="dk-brand-mark" viewBox="40 45 300 265" aria-hidden="true">'+mark.innerHTML+'</svg><span>TEQUILA RIMARI</span></div>':'';
