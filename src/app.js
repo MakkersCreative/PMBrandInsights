@@ -1669,7 +1669,7 @@ async function boot(session) {
 .dk-slide *{box-sizing:border-box}
 .dk-sales-summary .sales-hero{margin-top:20px}
 .dk-sales-summary .sales-hero .h{margin-bottom:8px}
-.dk-sales-summary .sales-hero>p{margin:12px 0 0}
+.dk-sales-summary .sales-hero>p{margin:0 0 12px}
 .dk-sales-summary .dk-stats{grid-template-columns:repeat(auto-fit,minmax(0,1fr));margin-top:16px}
 .dk-sales-summary .dk-stat .v{font-size:48px}
 .dk-sales-summary .dk-stat .sales-top-seller{font-size:30px;line-height:1.15}

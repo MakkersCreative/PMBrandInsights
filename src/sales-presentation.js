@@ -18,7 +18,7 @@ export function salesPresentationData(rows,prices,feedback){
 export function salesPresentation(event,rows,prices,feedback,logo){
  const d=salesPresentationData(rows,prices,feedback),e=escape;
  const header=`<div class="dk-top"><div><div class="dk-eyebrow">Event sales</div><div class="dk-title">${e(event.name)}</div><div class="dk-meta">${e(eventSubtitle(event))}</div></div>${logo}</div>`;
- const footer=`<div class="dk-foot"><span>Tequila Rimari · Tasting survey by Proof+Market${d.value!==null?'<br>Drink sales estimated from event prices.':''}</span><span>1 of 1</span></div>`;
+ const footer=`<div class="dk-foot"><div>Tequila Rimari · Tasting survey by Proof+Market${d.value!==null?'<br>Drink sales estimated from event prices.':''}</div></div>`;
  if(d.empty)return `<section class="dk-slide dk-sales dk-sales-summary">${header}<p>No sales recorded for this event yet.</p>${footer}</section>`;
  const tiles=[];
  if(d.total&&d.guests)tiles.push(['Drinks per guest',(d.total/d.guests).toFixed(1),`${d.guests} guest${d.guests===1?'':'s'} at the tasting`]);
@@ -28,6 +28,6 @@ export function salesPresentation(event,rows,prices,feedback,logo){
  function retailLabel(){return d.retail>0?money(d.retail)+' at shelf price':'Shelf price not recorded';}
  const max=Math.max(1,...d.expressions.map(r=>r.count)),bars=d.expressions.map(r=>`<div class="dk-bar${r.count===max?' top':''}"><span class="lb">Rimari ${r.name}</span><span class="t"><span class="f" style="width:${r.count/max*100}%"></span></span><span class="n"><b>${r.count}</b>  ${Math.round(r.count/d.total*100)}%</span></div>`).join('');
  const serving=d.cocktails&&d.pours?`${d.cocktails} cocktail${d.cocktails===1?'':'s'} · ${d.pours} neat pour${d.pours===1?'':'s'}`:d.cocktails?'All cocktails':'All neat pours';
- const hero=d.total?`<div class="dk-card sales-hero"><div class="k">Rimari sold</div><div class="h"><em>${d.total} drink${d.total===1?'':'s'}</em>${d.value!==null?' · '+e(money(d.value))+' in drink sales':''}</div>${bars?'<div class="dk-bars">'+bars+'</div>':''}<p>${serving}</p></div>`:'';
+ const hero=d.total?`<div class="dk-card sales-hero"><div class="k">Rimari sold</div><div class="h"><em>${d.total} drink${d.total===1?'':'s'}</em>${d.value!==null?' · '+e(money(d.value))+' in drink sales':''}</div><p>${serving}</p>${bars?'<div class="dk-bars">'+bars+'</div>':''}</div>`:'';
  return `<section class="dk-slide dk-sales dk-sales-summary">${header}${hero}<div class="dk-stats">${tiles.map(([label,value,sub])=>`<div class="dk-stat"><div class="l">${label}</div><div class="v${label==='Top seller'?' sales-top-seller':''}">${e(value)}</div><div class="s">${e(sub)}</div></div>`).join('')}</div>${d.insight?'<p class="sales-insight">'+d.insight+'</p>':''}${footer}</section>`;
 }

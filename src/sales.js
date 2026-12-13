@@ -156,7 +156,7 @@ export function salesDashboard({report,body,canManage,qr,surveyLink,presentEvent
   }
   const recent=node('div','card sales-history');recent.append(node('h3',null,'Recent sales'));
   if(!t.rows.length)recent.append(node('p','sub','No sales recorded for this event yet.'));
-  for(const r of [...t.rows].sort(compareSaleDates(event)).slice(0,30)){const line=node('div','sales-line');line.append(node('strong',null,`${r.quantity} × ${saleLabel(r)}`),node('span','sub',`${channels[r.channel]} · ${r.tasted?'Tasting-linked':'No / Unsure'} · ${saleDateLabel(r,event)}`),button('Edit date',()=>editDate(r),'sales-edit-date'));recent.append(line);}panel.append(recent);
+  for(const r of [...t.rows].sort(compareSaleDates(event)).slice(0,30)){const line=node('div','sales-line'),edit=button('Edit date',()=>editDate(r),'sales-edit-date');edit.textContent='Edit date';line.append(node('strong',null,`${r.quantity} × ${saleLabel(r)}`),node('span','sub',`${channels[r.channel]} · ${r.tasted?'Tasting-linked':'No / Unsure'} · ${saleDateLabel(r,event)}`),edit);recent.append(line);}panel.append(recent);
  }
  function editDate(sale){
   const {d,content}=sheet('Edit date'),form=node('form','sales-prices'),label=node('label',null,'Sale date'),input=node('input');input.type='date';input.required=true;input.value=displaySaleDate(sale,event);input.max=new Date().toISOString().slice(0,10);if(event.date)input.min=new Date(Date.parse(event.date+'T12:00:00Z')-365*86400000).toISOString().slice(0,10);label.append(input);
