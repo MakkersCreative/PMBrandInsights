@@ -1,0 +1,17 @@
+import {test,expect} from '@playwright/test';
+test('sales serving copy, compact date action and responsive tiles keep the slide clean',async({page,request})=>{
+ await request.post('/api/admin/login',{data:{password:process.env.ADMIN_PASSWORD||'local-smoke-test-password'}});const event='sales_layout_review';await request.post('/api/admin/events',{data:{id:event,name:'Rimari Tequila Tasting',date:'2026-12-09',venue:'Beso Buckhead'}});
+ for(let i=0;i<16;i++)expect((await request.post('/api/responses',{data:{event_id:event,name:'Layout '+i,email:'layout'+i+'@example.com',answers:{first_time_rimari:'First time tonight',favorite_cocktail:'Margarita',favorite_expression:'Blanco',rimari_favorite:'Rimari Blanco',purchase_intent:'Probably',typical_price:'Under $30',favorite_place:'Social events'},completed:true}})).status()).toBe(201);
+ await request.put('/api/admin/sales/drink-prices?event='+event,{data:{blanco_cocktail:1200,reposado_cocktail:1400}});const {token}=await(await request.post('/api/admin/sales/access?event='+event,{data:{}})).json();for(const [expression,quantity]of [['blanco',4],['reposado',6]])await request.post('/api/staff/sales',{headers:{'X-Staff-Token':token},data:{id:crypto.randomUUID().replaceAll('-',''),channel:'on_premise',expression,product:'cocktail',quantity,tasted:true}});
+ await page.goto('/admin');await page.locator('#password').fill(process.env.ADMIN_PASSWORD||'local-smoke-test-password');await page.getByRole('button',{name:'Sign In',exact:true}).click();await page.getByLabel('View Events',{exact:true}).selectOption(event);await page.getByRole('button',{name:'Event Sales',exact:true}).click();await page.locator('.drink-value-card').waitFor();
+ for(const width of [430,375,1440]){
+  await page.setViewportSize({width,height:width===1440?900:width===430?932:812});const row=page.locator('.sales-line').first(),edit=row.getByRole('button',{name:'Edit date',exact:true});await expect(edit).toBeVisible();expect(await page.getByRole('button',{name:'Edit Date',exact:true}).count()).toBe(0);
+  const r=await row.boundingBox(),b=await edit.boundingBox();expect(b.y+b.height).toBeLessThanOrEqual(r.y+r.height);expect(r.height).toBeLessThan(125);expect(b.x).toBeGreaterThan(r.x+r.width/2);
+  await page.locator('#salesPresentBtn').click();await expect(page.locator('#deckScale .sales-hero')).toContainText('10 drinks · $132 in drink sales');await expect(page.locator('#deckScale .dk-foot')).not.toContainText('1 of 1');await expect(page.locator('#deckNum')).toHaveText('1 of 1');
+  expect(await page.locator('#deckScale .sales-hero').evaluate(e=>e.querySelector('.h').nextElementSibling.tagName==='P'&&e.querySelector('p').nextElementSibling.classList.contains('dk-bars'))).toBe(true);
+  const boxes=await page.locator('#deckScale .dk-stat').evaluateAll(es=>es.map(e=>({x:e.getBoundingClientRect().x,y:e.getBoundingClientRect().y,w:e.getBoundingClientRect().width,overflow:e.scrollWidth>e.clientWidth})));
+  expect(boxes).toHaveLength(3);expect(boxes.every(b=>!b.overflow)).toBe(true);if(width===375){expect(new Set(boxes.map(b=>b.x)).size).toBe(1);expect(new Set(boxes.map(b=>b.y)).size).toBe(3);}else{expect(new Set(boxes.map(b=>b.y)).size).toBe(1);expect(Math.max(...boxes.map(b=>b.w))-Math.min(...boxes.map(b=>b.w))).toBeLessThan(1);}
+  if(width===430)expect(await page.locator('#deckStage').evaluate(e=>e.scrollHeight-e.clientHeight)).toBeLessThanOrEqual(2);
+  await page.screenshot({path:test.info().outputPath('rimari-polish-'+width+'.png')});await page.locator('#deckClose').click();
+ }
+});
