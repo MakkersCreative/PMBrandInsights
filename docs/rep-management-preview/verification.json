@@ -1,0 +1,12 @@
+{
+  "sample_event": "management_preview_20261209",
+  "original_recorder": "a1b63d832f43483ea87ed2c4fcb4aefe",
+  "current_manager": "1f4d3660dce04ce897d592752a676742",
+  "removed_account": "90deac9ef58145fab50ca9c3f1db885a",
+  "total_drinks": 10,
+  "estimated_drink_value": 132,
+  "managed_drinks": 4,
+  "managed_guest_access": 403,
+  "managed_undo": 403,
+  "errors": []
+}
