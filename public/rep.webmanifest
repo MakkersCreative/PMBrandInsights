@@ -4,7 +4,7 @@
   "short_name": "Rimari Tasting",
   "description": "Rimari tasting tools for brand representatives",
   "start_url": "/rep/",
-  "scope": "/",
+  "scope": "/rep/",
   "display": "standalone",
   "background_color": "#131313",
   "theme_color": "#000000",

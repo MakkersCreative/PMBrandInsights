@@ -1,3 +1,4 @@
+import {personalRep} from './rep-fixture.js';
 import {test,expect} from '@playwright/test';
 const adminPassword=process.env.ADMIN_PASSWORD||'local-smoke-test-password';
 const viewerPassword=process.env.VIEWER_PASSWORD||'local-viewer-test-password';
@@ -16,8 +17,8 @@ test('admin guest list deduplicates contacts, filters future updates by opt-in, 
  for(const width of [320,430]){await page.setViewportSize({width,height:932});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
  await page.screenshot({path:'screenshots/rimari-guest-list-email.png',fullPage:true});
  const csv=page.waitForEvent('download');await page.getByRole('button',{name:'Export Guest List',exact:true}).click();expect((await csv).suggestedFilename()).toBe('rimari-guest-list.csv');
- const viewer=await browser.newContext();await viewer.request.post('/api/admin/login',{data:{password:viewerPassword}});expect((await viewer.request.put('/api/admin/config',{data:{current_event:event}})).status()).toBe(403);
- const results=await(await viewer.request.get('/api/admin/responses?event='+event)).json();expect(JSON.stringify(results)).not.toContain('one@example.com');await viewer.close();
+ const viewer=await browser.newContext();await personalRep(viewer.request,[event]);expect((await viewer.request.put('/api/rep/config',{data:{current_event:event}})).status()).toBe(403);
+ const results=await(await viewer.request.get('/api/rep/responses?event='+event)).json();expect(JSON.stringify(results)).not.toContain('one@example.com');await viewer.close();
 });
 test('email drafts are scoped and idempotent; disconnected delivery never reports success',async({request,browser})=>{
  const guest=await browser.newContext();expect((await guest.request.get('/api/admin/contacts')).status()).toBe(401);await guest.close();
@@ -39,10 +40,9 @@ test('bridge validates confirmations without sending a real email',async()=>{
  const result=await callEmailBridge(env,payload,async(url,init)=>{called++;expect(url).toBe(env.EMAIL_BRIDGE_URL);expect(JSON.parse(init.body).secret).toBe(env.EMAIL_BRIDGE_SECRET);return Response.json({ok:true,results:[{id:'1'.repeat(64),status:'sent'}]});});expect(result.results[0].status).toBe('sent');expect(called).toBe(1);
  await expect(callEmailBridge(env,payload,async()=>Response.json({ok:true,results:[]}))).rejects.toThrow('incomplete confirmation');
 });
-test('rep domain shows the handoff and survey-domain rep links redirect without changing survey URLs',async()=>{
- const {onRequest}=await import('../functions/_middleware.js');let asset;
- const response=await onRequest({request:new Request('https://rimarirep.proofandmarket.com/'),env:{ASSETS:{fetch:async request=>{asset=new URL(request.url).pathname;return new Response('REP HANDOFF');}}}});expect(response.status).toBe(200);expect(asset).toBe('/rep/');
- const redirect=await onRequest({request:new Request('https://rimaritequila.proofandmarket.com/admin?e=rimari_first'),env:{REP_DOMAIN_ENABLED:'1'}});expect(redirect.status).toBe(302);expect(redirect.headers.get('Location')).toBe('https://rimarirep.proofandmarket.com/admin?e=rimari_first');
+test('old rep domain forwards to the unified rep site and admin stays on the survey domain',async()=>{
+ const {onRequest}=await import('../functions/_middleware.js');const old=await onRequest({request:new Request('https://rimarirep.proofandmarket.com/'),env:{}});expect(old.headers.get('Location')).toBe('https://rimaritequila.proofandmarket.com/rep/');
+ const admin=await onRequest({request:new Request('https://rimaritequila.proofandmarket.com/admin?e=rimari_first'),env:{REP_DOMAIN_ENABLED:'1'},next:async()=>new Response('admin')});expect(admin.status).toBe(200);
  const fs=await import('node:fs/promises');const routes=JSON.parse(await fs.readFile(new URL('../public/_routes.json',import.meta.url),'utf8'));expect(routes.exclude).not.toContain('/admin/*');
 });
 test('black rep icon and its phone manifest are separate from the guest survey icon',async({page,request})=>{
@@ -56,7 +56,7 @@ test('admin removal excludes a guest from later emails; rep event management sta
  expect((await request.post('/api/admin/contacts/unsubscribe',{data:{email:'two@example.com'}})).status()).toBe(200);
  const contacts=await(await request.get('/api/admin/contacts?event=rimari_communications')).json();expect(contacts.guests.find(g=>g.email==='two@example.com').unsubscribed).toBe(true);
  expect((await request.post('/api/admin/email/campaigns',{data:{id:id(),event_id:'rimari_communications',purpose:'event',subject:'Do Not Send',body:'This must be rejected',recipients:['two@example.com'],delivery:'draft'}})).status()).toBe(400);
- await request.post('/api/admin/login',{data:{password:viewerPassword}});expect((await request.post('/api/admin/events',{data:{id:'blocked_guest_editor',name:'Blocked'}})).status()).toBe(403);
+ await personalRep(request,['rimari_communications']);expect((await request.post('/api/rep/events',{data:{id:'blocked_guest_editor',name:'Blocked'}})).status()).toBe(403);
 });
 test('unsubscribe links require confirmation and apply without a survey password',async()=>{
  const {handleUnsubscribe}=await import('../server/email.js');let updates=0;const env={DB:{prepare:()=>({bind:()=>({first:async()=>({email:'guest@example.com'}),run:async()=>{updates++;}})})}};
@@ -65,7 +65,7 @@ test('unsubscribe links require confirmation and apply without a survey password
  const done=await handleUnsubscribe(new Request(url,{method:'POST'}),env,url);expect(done.status).toBe(200);expect(updates).toBe(1);expect(await done.text()).toContain('You’re Unsubscribed');
 });
 test('optional guest opt-in is recorded and retrying an old survey cannot undo an unsubscribe',async({page})=>{
- const event=await(await page.request.get('/api/rep/event?e=rimari_first')).json();const url=new URL('/?e=rimari_first',test.info().project.use.baseURL);if(event.survey_invite)url.searchParams.set('invite',event.survey_invite);
+ const event=await(await page.request.get('/api/events/rimari_first')).json();const url=new URL('/?e=rimari_first',test.info().project.use.baseURL);if(event.survey_invite)url.searchParams.set('invite',event.survey_invite);
  await page.goto(url.href);await expect(page.locator('#marketingOptIn')).not.toBeChecked();await page.locator('#name').fill('Opt In Guest');await page.locator('#email').fill('consent-retry@example.com');await page.locator('#marketingOptIn').check();
  const post=page.waitForRequest(r=>new URL(r.url()).pathname==='/api/responses'&&r.method()==='POST');await page.locator('#welcome button[type=submit]').click();const sent=(await post).postDataJSON();expect(sent.marketing_opt_in).toBe(true);
  await page.request.post('/api/admin/login',{data:{password:adminPassword}});

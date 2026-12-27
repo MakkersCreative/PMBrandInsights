@@ -1,3 +1,4 @@
+import {personalRep} from './rep-fixture.js';
 import { test, expect } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 test.beforeEach(async ({ page }) => {
@@ -363,42 +364,11 @@ test("opening logo shares the current survey event without submitting a guest", 
   await expect(page.getByRole('dialog')).not.toBeVisible();
 });
 
-test('rep can present results while raw survey results omit contacts and event changes remain blocked', async ({ page, request }) => {
-  await request.post('/api/responses', { data: {event_id:'rimari_first',name:'Private Viewer Test',email:'private-viewer@example.com',phone:'4045550100'} });
-  const login = await request.post('/api/admin/login', { data: { password: process.env.VIEWER_PASSWORD || 'local-viewer-test-password' } });
-  expect(login.ok()).toBe(true);
-  expect(await (await request.get('/api/admin/session')).json()).toEqual({admin:false,role:'viewer'});
-  const rows = (await (await request.get('/api/admin/responses')).json()).rows;
-  expect(rows.length).toBeGreaterThan(0);
-  for (const row of rows) {
-    for (const field of ['name','email','phone','venue','other']) expect(row[field]).toBeUndefined();
-  }
-  expect(JSON.stringify(rows)).not.toContain('private-viewer@example.com');
-  expect((await request.post('/api/admin/events',{data:{id:'viewer_bad',name:'Unauthorized'}})).status()).toBe(403);
-  expect((await request.put('/api/admin/config',{data:{current_event:'rimari_first'}})).status()).toBe(403);
-  const cookie = (await request.storageState()).cookies.find(c => c.name === 'rimari_session');
-  expect(cookie).toBeTruthy();
-  const forged = cookie.value.replace(':viewer:', ':admin:');
-  expect((await request.get('/api/admin/session',{headers:{Cookie:'rimari_session='+forged}})).status()).toBe(401);
-  await page.goto('/admin');
-  await page.locator('#password').fill(process.env.VIEWER_PASSWORD || 'local-viewer-test-password');
-  await page.getByRole('button',{name:'Sign In',exact:true}).click();
-  await expect(page.getByText('Rep Access',{exact:true})).toBeVisible();
-  await expect(page.locator('#rpEditBtn')).toBeHidden();
-  await expect(page.locator('#rpCsvBtn')).toBeVisible();
-  const csvDownload=page.waitForEvent('download');
-  await page.locator('#rpCsvBtn').click();
-  expect((await csvDownload).suggestedFilename()).toMatch(/_guests\.csv$/);
-  await expect(page.getByRole('searchbox',{name:'Search guests'})).toHaveCount(0);
-  await expect(page.locator('#rpPresentBtn')).toBeVisible();
-  await page.locator('#rpPresentBtn').click();
-  await expect(page.locator('#deckShare')).toBeVisible();
-  const download = page.waitForEvent('download');
-  await page.setViewportSize({width:1440,height:1000});await page.locator('#deckDl').click();
-  expect((await download).suggestedFilename()).toMatch(/_insights\.pdf$/);
-  await page.locator('#deckClose').click();
-  await page.locator('#logout').click();
-  await expect(page.locator('#login')).toBeVisible();
+test('rep can present assigned results while raw survey results omit contacts and admin access stays blocked',async({page,request})=>{
+ await request.post('/api/responses',{data:{event_id:'rimari_first',name:'Private Viewer Test',email:'private-viewer@example.com',phone:'4045550100'}});const credentials=await personalRep(request);
+ expect((await(await request.get('/api/rep/session')).json()).role).toBe('rep');expect((await request.get('/api/admin/session')).status()).toBe(401);const rows=(await(await request.get('/api/rep/responses')).json()).rows;expect(rows.length).toBeGreaterThan(0);for(const row of rows)for(const field of ['name','email','phone','venue','other'])expect(row[field]).toBeUndefined();expect(JSON.stringify(rows)).not.toContain('private-viewer@example.com');expect((await request.post('/api/rep/events',{data:{id:'viewer_bad',name:'Unauthorized'}})).status()).toBe(403);expect((await request.put('/api/rep/config',{data:{current_event:'rimari_first'}})).status()).toBe(403);
+ const cookie=(await request.storageState()).cookies.find(c=>c.name==='rimari_rep_session');expect(cookie).toBeTruthy();const forged=(cookie.value[0]==='a'?'b':'a')+cookie.value.slice(1);expect((await request.get('/api/rep/session',{headers:{Cookie:'rimari_rep_session='+forged}})).status()).toBe(401);
+ await page.goto('/rep/?next='+encodeURIComponent('/rep/dashboard/?e=rimari_first'));await page.getByLabel('Email',{exact:true}).fill(credentials.email);await page.getByLabel('Password',{exact:true}).fill(credentials.password);await page.getByRole('button',{name:'Sign In',exact:true}).click();await expect(page.getByText('Rep Access',{exact:true})).toBeVisible();await expect(page.locator('#rpEditBtn')).toBeHidden();await expect(page.locator('#rpCsvBtn')).toBeVisible();const csv=page.waitForEvent('download');await page.locator('#rpCsvBtn').click();expect((await csv).suggestedFilename()).toMatch(/_guests\.csv$/);await expect(page.getByRole('searchbox',{name:'Search guests'})).toHaveCount(0);await page.locator('#rpPresentBtn').click();await expect(page.locator('#deckShare')).toBeVisible();const download=page.waitForEvent('download');await page.setViewportSize({width:1440,height:1000});await page.locator('#deckDl').click();expect((await download).suggestedFilename()).toMatch(/_insights\.pdf$/);await page.locator('#deckClose').click();await page.locator('#logout').click();await expect(page.getByRole('dialog',{name:'Rimari Rep Access'})).toBeVisible();
 });
 
 test('business requests require valid details and remain private to dashboard sessions',async({request})=>{
@@ -408,19 +378,19 @@ test('business requests require valid details and remain private to dashboard se
     const result=await request.post('/api/stock-requests',{data:{...data,...patch}});
     expect([400,404]).toContain(result.status());
   }
-  await request.post('/api/admin/login',{data:{password:process.env.VIEWER_PASSWORD||'local-viewer-test-password'}});
-  expect((await request.get('/api/admin/stock-requests')).status()).toBe(200);
-  expect((await request.post('/api/admin/stock-requests',{data})).status()).toBe(403);
+  await personalRep(request);
+  expect((await request.get('/api/rep/stock-requests')).status()).toBe(200);
+  expect((await request.post('/api/rep/stock-requests',{data})).status()).toBe(403);
 });
 
 test('successful sign-ins do not consume the failed-password allowance', async ({request}) => {
   for (let i=0;i<12;i++) {
-    expect((await request.post('/api/admin/login',{data:{password}})).status()).toBe(200);
+    expect((await request.post('/api/admin/login',{headers:{'CF-Connecting-IP':'192.0.2.70'},data:{password}})).status()).toBe(200);
   }
   for (let i=0;i<10;i++) {
-    expect((await request.post('/api/admin/login',{data:{password:'wrong-password'}})).status()).toBe(401);
+    expect((await request.post('/api/admin/login',{headers:{'CF-Connecting-IP':'192.0.2.70'},data:{password:'wrong-password'}})).status()).toBe(401);
   }
-  const blocked=await request.post('/api/admin/login',{data:{password}});
+  const blocked=await request.post('/api/admin/login',{headers:{'CF-Connecting-IP':'192.0.2.70'},data:{password}});
   expect(blocked.status()).toBe(429);
   expect(Number(blocked.headers()['retry-after'])).toBeGreaterThan(0);
 });

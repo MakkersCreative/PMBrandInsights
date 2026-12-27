@@ -1,12 +1,12 @@
 import {saleDateError} from '../../server/sale-date.js';
-import {getRepSession,personalLoginsRequired,assignedEventIds,requireAssignment,handleRepAccess,handleRepManagement,clearRepSession,repAudit,invalidateReview} from '../../server/rep-accounts.js';
+import {getRepSession,assignedEventIds,requireAssignment,handleRepAccess,handleRepManagement,clearRepSession,repAudit,invalidateReview} from '../../server/rep-accounts.js';
 import {readDrinkPrices,saveDrinkPrices} from "../../server/drink-prices.js";
 import {manageReport} from "../../server/report-management.js";
 import {handleCommunications,handleUnsubscribe,registerEmailPreference} from '../../server/email.js';
 import { SURVEY_COOKIE, SURVEY_MAX_AGE, issueSurveyToken, hasSurveyAccess, issueSurveyInvite } from '../../server/survey-access.js';
 const BRAND = "rimari";
 const BASE = "https://rimaritequila.proofandmarket.com";
-const COOKIE = "rimari_session";
+const COOKIE = "rimari_admin_session";
 const encoder = new TextEncoder();
 const allowedAnswers = {
  first_time_rimari:["First time tonight", "I've tried it before", "I already own a bottle"],
@@ -159,19 +159,14 @@ async function legacyAdmin(request, env) {
     ?.slice(COOKIE.length + 1);
   if (!token || token.length > 300) return false;
   const [payload, sig] = token.split(".");
-  if (!/^\d+:\d+:(admin|viewer):[a-f0-9]+$/.test(payload || "") || !sig) return false;
+  if (!/^\d+:\d+:admin:[a-f0-9]+$/.test(payload || "") || !sig) return false;
   const [expiryText, issuedText, role] = payload.split(":");
   const expiry = Number(expiryText), issued = Number(issuedText);
-  const password = role === "admin" ? env.ADMIN_PASSWORD : env.VIEWER_PASSWORD;
+  const password = env.ADMIN_PASSWORD;
   if (!password || expiry < Date.now() || issued > Date.now() + 60000 || expiry - issued > 30 * 86400000 || expiry <= issued) return false;
-  return await equal(sig, await sign(env, BRAND + ":" + payload + ":" + await hash(password))) ? role : false;
+  return await equal(sig, await sign(env, BRAND + ":brand-admin:v2:" + payload + ":" + await hash(password))) ? role : false;
 }
-async function admin(request,env){
- const role=await legacyAdmin(request,env);
- if(role==='admin')return role;
- if(await getRepSession(request,env))return 'rep';
- return role==='viewer'&&!await personalLoginsRequired(env)?role:false;
-}
+async function admin(request,env){return await legacyAdmin(request,env);}
 async function limit(request, env, bucket, max, increment = true) {
   const ip = request.headers.get("CF-Connecting-IP") || "local";
   const window = Math.floor(Date.now() / 3600000);
@@ -270,9 +265,9 @@ function row(r) {
 }
 export async function onRequest({ request, env, waitUntil }) {
   try {
-    const url = new URL(request.url),
-      path = url.pathname.replace(/\/$/, ""),
-      method = request.method;
+    const url = new URL(request.url),method = request.method;
+    let path = url.pathname.replace(/\/$/, "");
+    const repSite=path.startsWith("/api/rep/");
     if (!env.DB) fail(503, "Database not configured");
     if (!["GET", "HEAD"].includes(method)) {
       const origin = request.headers.get("Origin");
@@ -299,15 +294,21 @@ export async function onRequest({ request, env, waitUntil }) {
     // Rep handoff exposes only the public event identity, never results or contacts.
     if (path === "/api/rep/event" && method === "GET") {
       const eventId=url.searchParams.get("e");
-      const rep=await getRepSession(request,env),owner=await legacyAdmin(request,env);
-      if(await personalLoginsRequired(env)&&!rep&&owner!=='admin')fail(401,'Sign in with your rep account.');
-      let selected=eventId;
-      if(rep&&owner!=='admin'){selected ||= (await assignedEventIds(env,rep))[0];if(!selected)fail(404,'Your brand has not assigned an event yet.');await requireAssignment(env,rep,id(selected));}
+      const rep=await getRepSession(request,env);if(!rep)fail(401,'Sign in with your rep account.');
+      let selected=eventId||(await assignedEventIds(env,rep))[0];if(!selected)fail(404,'Your brand has not assigned an event yet.');await requireAssignment(env,rep,id(selected));
       const event=selected ? await env.DB.prepare("SELECT * FROM events WHERE brand_id=? AND id=?").bind(BRAND,id(selected)).first() : await current(env);
       if(!event) fail(404,"Event not found");
       return json(await publicEvent(event,env));
     }
-    if (path.startsWith("/api/staff/")) return await staffSales(request,env,url,path,method);
+    if(path.startsWith('/api/staff/'))fail(403,'Shared sales links have ended. Open Rep Home and sign in.');
+    if(path.startsWith('/api/rep/staff/'))return await staffSales(request,env,url,path.replace('/api/rep/staff/','/api/staff/'),method,'rep');
+    if(path.startsWith('/api/admin/staff/'))return await staffSales(request,env,url,path.replace('/api/admin/staff/','/api/staff/'),method,'admin');
+    if(repSite){
+      if(!await getRepSession(request,env))fail(401,'Sign in with your rep account.');
+      const allowed={GET:['session','events','config','responses','contacts','stock-requests','sales'],POST:['logout','sales/access'],PATCH:['sales/date'],PUT:['sales/prices','sales/drink-prices']};
+      if(!(allowed[method]||[]).includes(path.slice('/api/rep/'.length)))fail(403,'This action is available only to the brand admin.');
+      path=path.replace('/api/rep/','/api/admin/');url.pathname=path;
+    }
     // Defense in depth if this API is invoked without the Pages middleware.
     if (!path.startsWith('/api/admin/') && !(await hasSurveyAccess(request,env))) fail(401,"Survey password required");
     if (path === "/api/config" && method === "GET")
@@ -328,13 +329,12 @@ export async function onRequest({ request, env, waitUntil }) {
       const password = str(b.password, 512, true);
       if (!env.ADMIN_PASSWORD) fail(503, "Admin password not configured");
       const isAdmin = b.access !== "viewer" && await equal(password, env.ADMIN_PASSWORD);
-      const isViewer = env.VIEWER_PASSWORD && !await personalLoginsRequired(env) ? await equal(password, env.VIEWER_PASSWORD) : false;
-      if (!isAdmin && !isViewer) {
+      if (!isAdmin) {
         await limit(request, env, "login-failed", 10);
         fail(401, "Invalid password");
       }
-      const role = isAdmin ? "admin" : "viewer";
-      const rolePassword = isAdmin ? env.ADMIN_PASSWORD : env.VIEWER_PASSWORD;
+      const role = "admin";
+      const rolePassword = env.ADMIN_PASSWORD;
       const now = Date.now();
       const payload = `${now + 30 * 86400000}:${now}:${role}:${crypto.randomUUID().replaceAll("-", "")}`;
       const token =
@@ -342,24 +342,27 @@ export async function onRequest({ request, env, waitUntil }) {
         "." +
         (await sign(
           env,
-          BRAND + ":" + payload + ":" + (await hash(rolePassword)),
+          BRAND + ":brand-admin:v2:" + payload + ":" + (await hash(rolePassword)),
         ));
-      return clearRepSession(request,env,json({ ok: true }, 200, {
+      return json({ ok: true }, 200, {
         "Set-Cookie": `${COOKIE}=${token}; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000`,
-      }));
+      });
     }
     if (path.startsWith("/api/admin/")) {
-      const role = await admin(request, env);
+      const role = repSite?(await getRepSession(request,env)?"rep":false):await admin(request, env);
       if (!role) fail(401, "Sign in required");
       const rep=role==='rep'?await getRepSession(request,env):null;
       const scope=rep?await assignedEventIds(env,rep):null;
       if(rep&&url.searchParams.get('event'))await requireAssignment(env,rep,id(url.searchParams.get('event')));
       if (path === "/api/admin/session" && method === "GET")
         return json({ admin: role === "admin", role,...(rep?{rep:{id:rep.id,name:rep.name,email:rep.email,kind:rep.kind,verified:!!rep.verified_at}}:{}) });
-      if (path === "/api/admin/logout" && method === "POST")
-        return clearRepSession(request,env,json({ ok: true }, 200, {
-          "Set-Cookie": `${COOKIE}=; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=0`,
-        }));
+      if (path === "/api/admin/logout" && method === "POST") {
+        if(repSite)return clearRepSession(request,env,json({ok:true}));
+        return json({ok:true},200,{'Set-Cookie':`${COOKIE}=; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=0`});
+      }
+      if(path==='/api/admin/event'&&method==='GET'){
+        const selected=url.searchParams.get('e'),event=selected?await salesEvent(env,id(selected)):await current(env);return json(await publicEvent(event,env));
+      }
       if(path.startsWith('/api/admin/reps'))return await handleRepManagement(request,env,url,{role,input});
       if (path.startsWith("/api/admin/contacts") || path.startsWith("/api/admin/email")) {if(role!=="admin"&&(path.startsWith("/api/admin/email")||method!=="GET"))fail(403,"Admin access required");return await handleCommunications(request,env,url,path,scope);}
       if (path.startsWith("/api/admin/report/")) return await manageReport(request,env,url,role);
@@ -624,7 +627,7 @@ async function adminSales(request,env,url,path,method,role,rep=null) {
   if(b.reset && role!=="admin")fail(403,"Admin access required");
   if(b.reset) await env.DB.prepare("UPDATE sales_access SET version=version+1 WHERE brand_id=? AND event_id=?").bind(BRAND,event).run();
   const version=await accessVersion(env,event), expiry=Date.now()+7*86400000;
-  const named=!!rep||await personalLoginsRequired(env);
+  const named=true;
   const payload=event+":"+version+":"+expiry+(named?":"+(rep?.id||'brand_admin')+":"+(rep?.auth_version||0):'');
   return json({token:payload+":"+await sign(env,(named?'staff-personal:':'staff:')+payload),expires_at:new Date(expiry).toISOString()});
  }
@@ -644,17 +647,17 @@ async function adminSales(request,env,url,path,method,role,rep=null) {
  }
  fail(404,"Not found");
 }
-async function staffSales(request,env,url,path,method) {
+async function staffSales(request,env,url,path,method,site) {
  const token=request.headers.get("X-Staff-Token")||"",parts=token.split(':');
- if(token.length>400||![4,6].includes(parts.length))fail(403,"Invalid staff link");
+ if(token.length>400||parts.length!==6)fail(403,"Invalid staff link");
  const [event,ver,exp]=parts,named=parts.length===6,sig=parts.at(-1),actorId=named?parts[3]:null,actorVersion=named?parts[4]:null;
  if(!event||!/^\d+$/.test(ver||'')||!/^\d+$/.test(exp||'')||Number(exp)<Date.now()||Number(exp)>Date.now()+8*86400000||!sig)fail(403,"Staff link expired. Ask the event manager for a new QR code.");
  const payload=parts.slice(0,-1).join(':');if(!await equal(sig,await sign(env,(named?'staff-personal:':'staff:')+payload)))fail(403,"Invalid staff link");
  let actor=null;
  if(named){
-  if(actorId==='brand_admin'){if(await legacyAdmin(request,env)!=='admin')fail(403,'Sign in as the brand admin to use this counter.');}
-  else{actor=await getRepSession(request,env);if(!actor||actor.id!==actorId||String(actor.auth_version)!==actorVersion)fail(403,'Sign in from Rep Home to record sales under your name.');await requireAssignment(env,actor,event);}
- }else if(await personalLoginsRequired(env)||await getRepSession(request,env))fail(403,'Individual rep sign in is now required. Open Rep Home.');
+  if(actorId==='brand_admin'){if(site!=='admin'||await legacyAdmin(request,env)!=='admin')fail(403,'Sign in as the brand admin to use this counter.');}
+  else{actor=site==='rep'?await getRepSession(request,env):null;if(!actor||actor.id!==actorId||String(actor.auth_version)!==actorVersion)fail(403,'Sign in from Rep Home to record sales under your name.');await requireAssignment(env,actor,event);}
+ }
  const e=await salesEvent(env,event);
  if(Number(ver)!==await accessVersion(env,event))fail(403,"This staff link was reset. Ask for the new QR code.");
  if(path==="/api/staff/event" && method==="GET")return json({...await publicEvent(e,env),prices:await bottlePrices(env,event),drink_prices:await readDrinkPrices(env,event),...(actor?{rep:{id:actor.id,name:actor.name,kind:actor.kind}}:{})});

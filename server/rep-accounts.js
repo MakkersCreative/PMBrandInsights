@@ -10,7 +10,7 @@ const sha=async value=>hex(await crypto.subtle.digest('SHA-256',encoder.encode(v
 const cookie=request=>request.headers.get('Cookie')?.split(';').map(s=>s.trim()).find(s=>s.startsWith(REP_COOKIE+'='))?.slice(REP_COOKIE.length+1);
 const publicRep=r=>({id:r.id,name:r.name,email:r.email,kind:r.kind,status:r.status,verified:!!r.verified_at,verified_at:r.verified_at,created_at:r.created_at,last_login_at:r.last_login_at});
 const cache=new WeakMap();
-export async function personalLoginsRequired(env){return (await env.DB.prepare("SELECT value FROM app_config WHERE brand_id=? AND key='rep_accounts_required'").bind(BRAND).first())?.value==='1';}
+export async function personalLoginsRequired(){return true;}
 export async function getRepSession(request,env){
  if(cache.has(request))return cache.get(request);
  const promise=(async()=>{const token=cookie(request);if(!/^[a-f0-9]{64}$/.test(token||''))return null;
@@ -33,11 +33,18 @@ async function sessionResponse(env,rep){const token=random(),now=new Date(),expi
  env.DB.prepare('INSERT INTO rep_sessions(token_hash,brand_id,rep_id,auth_version,expires_at,created_at) VALUES(?,?,?,?,?,?)').bind(await sha(token),BRAND,rep.id,rep.auth_version,expiry.toISOString(),now.toISOString()),
  env.DB.prepare('UPDATE rep_accounts SET last_login_at=? WHERE brand_id=? AND id=?').bind(now.toISOString(),BRAND,rep.id),
  env.DB.prepare('DELETE FROM rep_sessions WHERE brand_id=? AND expires_at<?').bind(BRAND,now.toISOString())
- ]);const result=json({ok:true,rep:publicRep(rep)});result.headers.append('Set-Cookie',`${REP_COOKIE}=${token}; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=604800`);result.headers.append('Set-Cookie','rimari_session=; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=0');return result;}
+ ]);const result=json({ok:true,rep:publicRep(rep)});result.headers.append('Set-Cookie',`${REP_COOKIE}=${token}; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=604800`);return result;}
 export async function clearRepSession(request,env,response){const token=cookie(request);if(/^[a-f0-9]{64}$/.test(token||''))await env.DB.prepare('DELETE FROM rep_sessions WHERE brand_id=? AND token_hash=?').bind(BRAND,await sha(token)).run();response.headers.append('Set-Cookie',`${REP_COOKIE}=; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=0`);return response;}
 export async function handleRepAccess(request,env,url,{input,limit,publicEvent}){
  const path=url.pathname,method=request.method;
  if(path==='/api/rep-account/options'&&method==='GET')return json({personal_logins_required:await personalLoginsRequired(env)});
+ if(path==='/api/rep-account/request'&&method==='POST'){
+  await limit(request,env,'rep-access-request',10);const b=await input(request),name=clean(b.name),email=clean(b.email,254).toLowerCase(),kind=b.kind;
+  if(!/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(email)||!['rep','ambassador'].includes(kind))fail(400,'Use a valid name, email and role.');
+  const hour=Math.floor(Date.now()/3600000),key=await sha('rep-request:'+BRAND+':'+email+':'+hour),count=await env.DB.prepare('INSERT INTO rate_limits(brand_id,key,count,expires_at) VALUES(?,?,1,?) ON CONFLICT(brand_id,key) DO UPDATE SET count=count+1 RETURNING count').bind(BRAND,key,(hour+1)*3600).first();if(count.count>3)fail(429,'Too many requests. Please try again later.');
+  await env.DB.prepare('INSERT OR IGNORE INTO rep_access_requests(id,brand_id,name,email,kind,requested_at) SELECT ?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM rep_accounts WHERE brand_id=? AND email=?)').bind(uid(),BRAND,name,email,kind,new Date().toISOString(),BRAND,email).run();
+  return json({ok:true,message:'Thanks. Your brand will review your request and send your private setup link.'},202);
+ }
  if(path==='/api/rep-account/login'&&method==='POST'){
   await limit(request,env,'rep-login-failed',120,false);const b=await input(request),email=typeof b.email==='string'?b.email.trim().toLowerCase():'';await accountLimit(env,email);
   if(typeof b.password!=='string'||b.password.length>128||b.password.length<1)fail(401,'Email or password was not recognized.');
@@ -77,7 +84,26 @@ function metrics(rows){const m={bottles:0,drinks:0,bottle_retail_cents:0,unprice
 const saleSelect="SELECT s.*,e.name AS event_name,e.date AS event_date,e.venue AS event_venue,e.blanco_cocktail_price,e.blanco_neat_price,e.reposado_cocktail_price,e.reposado_neat_price,coalesce(v.status,'unreviewed') AS review_status,v.note AS review_note,v.reviewed_at FROM event_sales s JOIN events e ON e.id=s.event_id AND e.brand_id=s.brand_id LEFT JOIN rep_sale_reviews v ON v.sale_id=s.id AND v.brand_id=s.brand_id WHERE s.brand_id=?";
 export async function handleRepManagement(request,env,url,{role,input}){
  if(role!=='admin')fail(403,'Brand admin access required.');const path=url.pathname,method=request.method;
- if(path==='/api/admin/reps/settings'&&method==='PUT'){const b=await input(request);if(typeof b.required!=='boolean')fail(400,'Choose whether personal logins are required.');await env.DB.prepare("INSERT INTO app_config(brand_id,key,value) VALUES(?,'rep_accounts_required',?) ON CONFLICT(brand_id,key) DO UPDATE SET value=excluded.value").bind(BRAND,b.required?'1':'0').run();await repAudit(env,{action:'personal_access_setting_changed',details:{required:b.required}});return json({ok:true,personal_logins_required:b.required});}
+ if(path==='/api/admin/reps/settings'&&method==='PUT'){const b=await input(request);if(b.required!==true)fail(400,'Personal rep accounts are always required.');return json({ok:true,personal_logins_required:true});}
+ if(path==='/api/admin/reps/requests'&&method==='GET'){
+  const rows=await env.DB.prepare('SELECT id,name,email,kind,status,requested_at,reviewed_at,rep_id FROM rep_access_requests WHERE brand_id=? ORDER BY requested_at DESC LIMIT 500').bind(BRAND).all();return json({requests:rows.results});
+ }
+ const accessRequest=path.match(/^\/api\/admin\/reps\/requests\/([a-f0-9]{32})\/(approve|decline)$/);
+ if(accessRequest&&method==='POST'){
+  const b=await input(request),requestId=accessRequest[1],r=await env.DB.prepare('SELECT * FROM rep_access_requests WHERE brand_id=? AND id=?').bind(BRAND,requestId).first();if(!r)fail(404,'Access request not found.');if(r.status!=='pending')fail(409,'This request has already been reviewed.');
+  const now=new Date().toISOString();
+  if(accessRequest[2]==='decline'){
+   const result=await env.DB.prepare("UPDATE rep_access_requests SET status='declined',reviewed_at=? WHERE brand_id=? AND id=? AND status='pending'").bind(now,BRAND,requestId).run();if(!result.meta.changes)fail(409,'This request has already been reviewed.');await repAudit(env,{action:'access_request_declined',target:requestId});return json({ok:true});
+  }
+  const events=b.event_ids;if(!Array.isArray(events)||events.length>100||events.some(e=>typeof e!=='string'||!/^[a-zA-Z0-9_]{1,80}$/.test(e)))fail(400,'Choose valid events.');
+  for(const event of events)if(!await env.DB.prepare("SELECT id FROM events WHERE brand_id=? AND id=? AND id NOT LIKE 'archive_%'").bind(BRAND,event).first())fail(404,'Event not found.');
+  if(await env.DB.prepare('SELECT id FROM rep_accounts WHERE brand_id=? AND email=?').bind(BRAND,r.email).first())fail(409,'This email already has a rep account. Manage that account instead.');
+  const repId=uid(),token=random(),expires=new Date(Date.now()+48*3600000).toISOString();
+  const batch=[env.DB.prepare("INSERT OR IGNORE INTO rep_accounts(id,brand_id,name,email,kind,created_at) SELECT ?,brand_id,name,email,kind,? FROM rep_access_requests WHERE brand_id=? AND id=? AND status='pending'").bind(repId,now,BRAND,requestId),env.DB.prepare('INSERT INTO rep_account_tokens(token_hash,brand_id,rep_id,expires_at,created_at) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM rep_accounts WHERE brand_id=? AND id=?)').bind(await sha(token),BRAND,repId,expires,now,BRAND,repId)];
+  for(const event of new Set(events))batch.push(env.DB.prepare('INSERT INTO rep_event_assignments(brand_id,rep_id,event_id,active,assigned_at) SELECT ?,?,?,1,? WHERE EXISTS(SELECT 1 FROM rep_accounts WHERE brand_id=? AND id=?)').bind(BRAND,repId,event,now,BRAND,repId));
+  batch.push(env.DB.prepare("UPDATE rep_access_requests SET status='approved',reviewed_at=?,rep_id=? WHERE brand_id=? AND id=? AND status='pending' AND EXISTS(SELECT 1 FROM rep_accounts WHERE brand_id=? AND id=?)").bind(now,repId,BRAND,requestId,BRAND,repId));const result=await env.DB.batch(batch);if(!result[0].meta.changes)fail(409,'This request has already been reviewed or the email has a rep account.');
+  await repAudit(env,{repId,action:'access_request_approved',target:requestId});return json({ok:true,id:repId,setup_url:url.origin+'/rep/#setup='+token,expires_at:expires},201);
+ }
  if(path==='/api/admin/reps'&&method==='GET'){
   const reps=await env.DB.prepare('SELECT id,brand_id,name,email,kind,status,verified_at,created_at,last_login_at FROM rep_accounts WHERE brand_id=? ORDER BY name').bind(BRAND).all(),sales=await env.DB.prepare(saleSelect+' AND s.rep_id IS NOT NULL ORDER BY s.created_at DESC LIMIT 20001').bind(BRAND).all(),assignments=await env.DB.prepare('SELECT rep_id,event_id,active FROM rep_event_assignments WHERE brand_id=?').bind(BRAND).all();if(sales.results.length>20000)fail(413,'Narrow the reporting period before loading the team.');
   return json({personal_logins_required:await personalLoginsRequired(env),reps:reps.results.map(r=>({...publicRep(r),event_ids:assignments.results.filter(a=>a.rep_id===r.id&&a.active).map(a=>a.event_id),metrics:metrics(sales.results.filter(s=>s.rep_id===r.id))}))});

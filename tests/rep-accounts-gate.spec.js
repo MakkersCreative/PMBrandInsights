@@ -1,11 +1,9 @@
 import {test,expect} from '@playwright/test';
 test('personal rep access stays independent of the guest password and its QR still admits guests',async({page,request,browser,baseURL})=>{
  test.skip(!process.env.SURVEY_PASSWORD,'Run with SURVEY_PASSWORD to verify both access gates');
- await request.post('/api/admin/login',{data:{password:process.env.ADMIN_PASSWORD||'local-smoke-test-password'}});const event='rep_protected_qr';await request.post('/api/admin/events',{data:{id:event,name:'Protected Rep QR',date:'2026-12-09',venue:'Beso Buckhead'}});const created=await(await request.post('/api/admin/reps',{data:{name:'Protected Rep',email:'protected-rep@example.com',event_ids:[event]}})).json();await request.put('/api/admin/reps/settings',{data:{required:true}});
- try{
+ await request.post('/api/admin/login',{data:{password:process.env.ADMIN_PASSWORD||'local-smoke-test-password'}});const event='rep_protected_qr';await request.post('/api/admin/events',{data:{id:event,name:'Protected Rep QR',date:'2026-12-09',venue:'Beso Buckhead'}});const created=await(await request.post('/api/admin/reps',{data:{name:'Protected Rep',email:'protected-rep@example.com',event_ids:[event]}})).json();
   await page.goto(created.setup_url);await page.getByLabel('Choose a password',{exact:true}).fill('protected rep passphrase');await page.getByLabel('Confirm password',{exact:true}).fill('protected rep passphrase');await page.getByRole('button',{name:'Activate Account',exact:true}).click();await page.locator('#showQR:enabled').waitFor();
-  expect((await page.request.get('/api/admin/session')).status()).toBe(200);expect((await page.request.get('/api/config')).status()).toBe(401);
+  expect((await page.request.get('/api/rep/session')).status()).toBe(200);expect((await page.request.get('/api/config')).status()).toBe(401);
   await page.getByRole('button',{name:'Show Survey QR Code',exact:false}).click();const survey=await page.locator('#surveyLink').getAttribute('href');expect(survey).toContain('invite=');
   const c=await browser.newContext({baseURL}),guest=await c.newPage();await guest.goto(survey);await guest.locator('#grab').click();await guest.locator('#name').fill('Protected QR Guest');await guest.locator('#email').fill('protected-qr-guest@example.com');await guest.getByRole('button',{name:'Submit',exact:true}).click();await guest.locator('#survey').waitFor();for(let i=0;i<7;i++){await guest.locator('.opt').first().click();await guest.locator('#next').click();}await guest.locator('#done').waitFor();await expect.poll(async()=>{const rows=await(await request.get('/api/admin/responses?event='+event)).json();return rows.rows[0]?.completed;}).toBe(true);await c.close();
- }finally{await request.put('/api/admin/reps/settings',{data:{required:false}});}
 });

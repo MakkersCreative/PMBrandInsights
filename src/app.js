@@ -1,5 +1,5 @@
 import "./presentation-mobile.css";
-import {repSignIn,personalLoginRequired} from './rep-access.js';
+import {surveyURL} from './survey-url.js';
 import {eventSubtitle} from "./event-subtitle.js";
 import "./rep-navigation.css";
 import {keepQRScreenAwake} from "./qr-wake-lock.js";
@@ -18,10 +18,10 @@ import "./routes.css";
 const theme = document.createElement("style");
 theme.textContent = brand.themeCSS;
 document.head.append(theme);
-const REP_VIEW = location.pathname.startsWith("/admin/rep");
+const REP_VIEW = location.pathname.startsWith("/rep/dashboard");
 const route = location.pathname.startsWith("/admin/card")
   ? "card"
-  : location.pathname.startsWith("/admin")
+  : location.pathname.startsWith("/admin") || REP_VIEW
     ? "admin"
     : "guest";
 async function start() {
@@ -30,21 +30,18 @@ async function start() {
       ? null
       : await api("/api/admin/session").catch(() => null);
   if (route !== "guest" && !session) {
-    if(REP_VIEW&&await personalLoginRequired()){
-      document.body.innerHTML=brand.symbols+'<main class="login"><svg class="mark" aria-hidden="true"><use href="#mark"/></svg><div id="individualSignIn"></div></main>';
-      repSignIn(document.getElementById('individualSignIn'));return;
-    }
+    if(REP_VIEW){location.replace('/rep/?next='+encodeURIComponent(location.pathname+location.search));return;}
     document.body.innerHTML =
       brand.symbols +
-      `<main class="login"><svg class="mark"><use href="#mark"/></svg><h1>Rimari</h1><p>Sign In to your event dashboard.</p><form id="login"><label for="password">Dashboard password</label><input id="password" type="password" autocomplete="current-password" required maxlength="512"><button class="btn">Sign In</button><p id="loginError" role="alert"></p></form></main>`;
+      `<main class="login"><svg class="mark"><use href="#mark"/></svg><h1>Rimari</h1><p>Brand Admin Sign In</p><form id="login"><label for="password">Dashboard password</label><input id="password" type="password" autocomplete="current-password" required maxlength="512"><button class="btn">Sign In</button><p id="loginError" role="alert"></p></form></main>`;
     document.getElementById("login").onsubmit = async (e) => {
       e.preventDefault();
       try {
         await api("/api/admin/login", {
           method: "POST",
-          body: { password: document.getElementById("password").value, ...(REP_VIEW ? {access:"viewer"} : {}) },
+          body: { password: document.getElementById("password").value,  },
         });
-        location.reload();
+        const next=new URLSearchParams(location.search).get('next');if(next&&/^\/admin\/(?:sales|card)(?:\/|\?|$)/.test(next))location.assign(next);else location.reload();
       } catch (error) {
         document.getElementById("loginError").textContent = error.status === 429
           ? `Too many sign-in attempts. Please try again in ${Math.ceil(error.retryAfter / 60)} minutes.`
@@ -53,7 +50,7 @@ async function start() {
             : "Can't connect to the dashboard. Check your connection and try again.";
       }
     };
-    if(REP_VIEW){const link=document.createElement('a');link.href='/rep/';link.textContent='Individual Rep Sign In';link.className='rep-access-brand';link.onclick=event=>{event.preventDefault();repSignIn(document.querySelector('.login'));};document.querySelector('.login').append(link);}
+
   } else {
     if (route === "card" && session?.role !== "admin") { location.replace("/admin"); return; }
     if(session?.role==='rep'){
@@ -111,7 +108,7 @@ async function boot(session) {
       const top=document.createElement('div');top.className='rep-top-row';top.append(home,nav.querySelector('.tag'));nav.querySelector('a').replaceWith(top);
 
       const share=document.createElement('button');share.className='chip';share.textContent='Share Results';
-      share.onclick=async()=>{const url=new URL('/admin/rep',location.origin);const event=new URLSearchParams(location.search).get('e');if(event)url.searchParams.set('e',event);try{if(navigator.share)await navigator.share({title:'Rimari Insights',url:url.href});else{await navigator.clipboard.writeText(url.href);toast(session?.role==='rep'?'Dashboard link copied. Sign in to view assigned events.':'Dashboard link copied. View-only password required.');}}catch(error){if(error.name!=='AbortError')toast('Could not share. Copy the dashboard link from your browser.');}};
+      share.onclick=async()=>{const url=new URL('/rep/dashboard/',location.origin);const event=new URLSearchParams(location.search).get('e');if(event)url.searchParams.set('e',event);try{if(navigator.share)await navigator.share({title:'Rimari Insights',url:url.href});else{await navigator.clipboard.writeText(url.href);toast(session?.role==='rep'?'Dashboard link copied. Sign in to view assigned events.':'Dashboard link copied. View-only password required.');}}catch(error){if(error.name!=='AbortError')toast('Could not share. Copy the dashboard link from your browser.');}};
       nav.querySelector('.admin-nav-controls').insertBefore(share,nav.querySelector('#refreshDashboard'));
     }
     host.prepend(nav);
@@ -524,7 +521,7 @@ async function boot(session) {
     CONFIG = null;
   function eventLink(ev) {
     try {
-      const u = new URL(ev.url || SURVEY_BASE_DEFAULT);
+      const u = surveyURL(ev.url || SURVEY_BASE_DEFAULT);
       u.searchParams.set("e", ev.id);
       const invite=ev.survey_invite || REGISTRY[ev.id]?.survey_invite || (CONFIG?.id===ev.id ? CONFIG.survey_invite : null);
       if(invite)u.searchParams.set("invite",invite);
@@ -2270,7 +2267,7 @@ async function boot(session) {
     );
     if (TRACK.fromLink && (route === "guest" || route === "card")) {
       try {
-        const d = await api(route === "card" ? "/api/rep/event?e=" + encodeURIComponent(TRACK.eventId) : "/api/events/" + encodeURIComponent(TRACK.eventId));
+        const d = await api(route === "card" ? "/api/admin/event?e=" + encodeURIComponent(TRACK.eventId) : "/api/events/" + encodeURIComponent(TRACK.eventId));
         REGISTRY[d.id]=d;
         TRACK.eventName = d.name;
         TRACK.eventDate = d.date;
