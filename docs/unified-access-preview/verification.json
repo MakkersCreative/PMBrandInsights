@@ -1,0 +1,12 @@
+{
+  "event": "unified_preview_20261209",
+  "rep_id": "eeba1179ead14aa1b314a7a5b5f08e39",
+  "guests": 16,
+  "drinks": 10,
+  "estimated_drink_sales": 132,
+  "native_cloudflare_activation_and_login": "passed",
+  "old_root_qr_and_new_qr": "passed",
+  "site_and_assignment_isolation": "passed",
+  "phone_and_desktop": "passed",
+  "page_errors": []
+}
