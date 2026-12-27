@@ -1,4 +1,5 @@
 import {saleDateError} from '../../server/sale-date.js';
+import {getRepSession,personalLoginsRequired,assignedEventIds,requireAssignment,handleRepAccess,handleRepManagement,clearRepSession,repAudit,invalidateReview} from '../../server/rep-accounts.js';
 import {readDrinkPrices,saveDrinkPrices} from "../../server/drink-prices.js";
 import {manageReport} from "../../server/report-management.js";
 import {handleCommunications,handleUnsubscribe,registerEmailPreference} from '../../server/email.js';
@@ -149,7 +150,7 @@ async function sign(env, value) {
   );
   return hex(await crypto.subtle.sign("HMAC", key, encoder.encode(value)));
 }
-async function admin(request, env) {
+async function legacyAdmin(request, env) {
   const token = request.headers
     .get("Cookie")
     ?.split(";")
@@ -164,6 +165,12 @@ async function admin(request, env) {
   const password = role === "admin" ? env.ADMIN_PASSWORD : env.VIEWER_PASSWORD;
   if (!password || expiry < Date.now() || issued > Date.now() + 60000 || expiry - issued > 30 * 86400000 || expiry <= issued) return false;
   return await equal(sig, await sign(env, BRAND + ":" + payload + ":" + await hash(password))) ? role : false;
+}
+async function admin(request,env){
+ const role=await legacyAdmin(request,env);
+ if(role==='admin')return role;
+ if(await getRepSession(request,env))return 'rep';
+ return role==='viewer'&&!await personalLoginsRequired(env)?role:false;
 }
 async function limit(request, env, bucket, max, increment = true) {
   const ip = request.headers.get("CF-Connecting-IP") || "local";
@@ -274,6 +281,7 @@ export async function onRequest({ request, env, waitUntil }) {
         fail(403, "Origin not allowed");
     }
     if (path === "/api/email/unsubscribe" && ["GET","POST"].includes(method)) return await handleUnsubscribe(request,env,url);
+    if(path.startsWith('/api/rep-account/'))return await handleRepAccess(request,env,url,{input,limit,publicEvent});
     if (path === "/api/survey/session" && method === "GET") {
       if (!(await hasSurveyAccess(request,env))) fail(401,"Survey password required");
       return json({unlocked:true,protected:!!env.SURVEY_PASSWORD});
@@ -291,7 +299,11 @@ export async function onRequest({ request, env, waitUntil }) {
     // Rep handoff exposes only the public event identity, never results or contacts.
     if (path === "/api/rep/event" && method === "GET") {
       const eventId=url.searchParams.get("e");
-      const event=eventId ? await env.DB.prepare("SELECT * FROM events WHERE brand_id=? AND id=?").bind(BRAND,id(eventId)).first() : await current(env);
+      const rep=await getRepSession(request,env),owner=await legacyAdmin(request,env);
+      if(await personalLoginsRequired(env)&&!rep&&owner!=='admin')fail(401,'Sign in with your rep account.');
+      let selected=eventId;
+      if(rep&&owner!=='admin'){selected ||= (await assignedEventIds(env,rep))[0];if(!selected)fail(404,'Your brand has not assigned an event yet.');await requireAssignment(env,rep,id(selected));}
+      const event=selected ? await env.DB.prepare("SELECT * FROM events WHERE brand_id=? AND id=?").bind(BRAND,id(selected)).first() : await current(env);
       if(!event) fail(404,"Event not found");
       return json(await publicEvent(event,env));
     }
@@ -316,7 +328,7 @@ export async function onRequest({ request, env, waitUntil }) {
       const password = str(b.password, 512, true);
       if (!env.ADMIN_PASSWORD) fail(503, "Admin password not configured");
       const isAdmin = b.access !== "viewer" && await equal(password, env.ADMIN_PASSWORD);
-      const isViewer = env.VIEWER_PASSWORD ? await equal(password, env.VIEWER_PASSWORD) : false;
+      const isViewer = env.VIEWER_PASSWORD && !await personalLoginsRequired(env) ? await equal(password, env.VIEWER_PASSWORD) : false;
       if (!isAdmin && !isViewer) {
         await limit(request, env, "login-failed", 10);
         fail(401, "Invalid password");
@@ -332,27 +344,31 @@ export async function onRequest({ request, env, waitUntil }) {
           env,
           BRAND + ":" + payload + ":" + (await hash(rolePassword)),
         ));
-      return json({ ok: true }, 200, {
+      return clearRepSession(request,env,json({ ok: true }, 200, {
         "Set-Cookie": `${COOKIE}=${token}; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000`,
-      });
+      }));
     }
     if (path.startsWith("/api/admin/")) {
       const role = await admin(request, env);
       if (!role) fail(401, "Sign in required");
+      const rep=role==='rep'?await getRepSession(request,env):null;
+      const scope=rep?await assignedEventIds(env,rep):null;
+      if(rep&&url.searchParams.get('event'))await requireAssignment(env,rep,id(url.searchParams.get('event')));
       if (path === "/api/admin/session" && method === "GET")
-        return json({ admin: role === "admin", role });
+        return json({ admin: role === "admin", role,...(rep?{rep:{id:rep.id,name:rep.name,email:rep.email,kind:rep.kind,verified:!!rep.verified_at}}:{}) });
       if (path === "/api/admin/logout" && method === "POST")
-        return json({ ok: true }, 200, {
+        return clearRepSession(request,env,json({ ok: true }, 200, {
           "Set-Cookie": `${COOKIE}=; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=0`,
-        });
-      if (path.startsWith("/api/admin/contacts") || path.startsWith("/api/admin/email")) {if(role!=="admin"&&(path.startsWith("/api/admin/email")||method!=="GET"))fail(403,"Admin access required");return await handleCommunications(request,env,url,path);}
+        }));
+      if(path.startsWith('/api/admin/reps'))return await handleRepManagement(request,env,url,{role,input});
+      if (path.startsWith("/api/admin/contacts") || path.startsWith("/api/admin/email")) {if(role!=="admin"&&(path.startsWith("/api/admin/email")||method!=="GET"))fail(403,"Admin access required");return await handleCommunications(request,env,url,path,scope);}
       if (path.startsWith("/api/admin/report/")) return await manageReport(request,env,url,role);
-      if (path.startsWith("/api/admin/sales")) return await adminSales(request,env,url,path,method,role);
+      if (path.startsWith("/api/admin/sales")) return await adminSales(request,env,url,path,method,role,rep);
       if (role !== "admin" && !["GET", "HEAD"].includes(method)) fail(403, "View-only access");
       if (path === "/api/admin/stock-requests" && method === "GET") {
         const event = url.searchParams.get("event");
         if (event) id(event);
-        const result = await env.DB.prepare("SELECT id,event_id,category,business_name,city,created_at FROM stock_requests WHERE brand_id=?" + (event ? " AND event_id=?" : "") + " ORDER BY created_at DESC LIMIT 1000").bind(...(event ? [BRAND,event] : [BRAND])).all();
+        const result = await env.DB.prepare("SELECT id,event_id,category,business_name,city,created_at FROM stock_requests WHERE brand_id=?" + (event ? " AND event_id=?" : "") + (scope?" AND event_id IN ("+scope.map(()=>'?').join(',')+")":"") + " ORDER BY created_at DESC LIMIT 1000").bind(...(event ? [BRAND,event] : [BRAND]),...(scope||[])).all();
         return json(result.results);
       }
       if (path === "/api/admin/events" && method === "GET") {
@@ -361,7 +377,7 @@ export async function onRequest({ request, env, waitUntil }) {
         )
           .bind(BRAND)
           .all();
-        return json(await Promise.all(r.results.filter(e=>role==="admin"||(e.id!=="rimari_first"&&!e.id.startsWith("archive_")&&!/test/i.test(e.id+" "+e.name))).map(async e=>{const v=await publicEvent(e,env);if(e.id.startsWith("archive_"))v.name="Rimari Tequila Tasting (Archived "+new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}).format(new Date(e.created_at)).replace(" at ",", ")+")";return v;})));
+        return json(await Promise.all(r.results.filter(e=>scope?scope.includes(e.id):role==="admin"||(e.id!=="rimari_first"&&!e.id.startsWith("archive_")&&!/test/i.test(e.id+" "+e.name))).map(async e=>{const v=await publicEvent(e,env);if(e.id.startsWith("archive_"))v.name="Rimari Tequila Tasting (Archived "+new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}).format(new Date(e.created_at)).replace(" at ",", ")+")";return v;})));
       }
       if (path === "/api/admin/events" && method === "POST") {
         const b = await input(request);
@@ -396,7 +412,7 @@ export async function onRequest({ request, env, waitUntil }) {
           .run();
         return json({ id: eventId, name, date, venue, url: link }, 201);
       }
-      if (path === "/api/admin/config" && method === "GET") return json(await publicEvent(await current(env),env));
+      if (path === "/api/admin/config" && method === "GET") return json(await publicEvent(scope?(scope[0]?await env.DB.prepare('SELECT * FROM events WHERE brand_id=? AND id=?').bind(BRAND,scope[0]).first():null):await current(env),env));
       if (path === "/api/admin/config" && method === "PUT") {
         const b = await input(request),
           eventId = id(b.current_event);
@@ -421,10 +437,10 @@ export async function onRequest({ request, env, waitUntil }) {
         const sql =
           "SELECT r.rid,r.name,r.email,r.phone,r.venue,r.event_id,r.answers,r.other,r.clicks,r.completed,r.started_at,r.finished_at,e.name AS event_name,e.date AS event_date,e.venue AS event_venue FROM responses r LEFT JOIN events e ON e.id=r.event_id AND e.brand_id=r.brand_id WHERE r.brand_id=? AND r.rid>?" +
           (event ? " AND r.event_id=?" : "") +
-          (role!=="admin"?" AND r.event_id IN (SELECT id FROM events WHERE brand_id='rimari' AND id NOT LIKE 'archive_%' AND lower(id) NOT LIKE '%test%' AND lower(name) NOT LIKE '%test%')":"") + " ORDER BY r.rid LIMIT 501";
+          (scope?" AND r.event_id IN ("+scope.map(()=>'?').join(',')+")":role!=="admin"?" AND r.event_id IN (SELECT id FROM events WHERE brand_id='rimari' AND id NOT LIKE 'archive_%' AND lower(id) NOT LIKE '%test%' AND lower(name) NOT LIKE '%test%')":"") + " ORDER BY r.rid LIMIT 501";
         const q = env.DB.prepare(sql);
         const r = await q
-          .bind(...(event ? [BRAND, cursor, event] : [BRAND, cursor]))
+          .bind(...(event ? [BRAND, cursor, event] : [BRAND, cursor]),...(scope||[]))
           .all();
         const more = r.results.length > 500,
           rows = r.results.slice(0, 500);
@@ -601,40 +617,47 @@ async function saveBottlePrices(request,env,event) {
  await env.DB.prepare("INSERT INTO sales_prices(brand_id,event_id,blanco,reposado) VALUES(?,?,?,?) ON CONFLICT(brand_id,event_id) DO UPDATE SET blanco=excluded.blanco,reposado=excluded.reposado").bind(BRAND,event,...values).run();
  return json({ok:true});
 }
-async function adminSales(request,env,url,path,method,role) {
+async function adminSales(request,env,url,path,method,role,rep=null) {
  const event=id(url.searchParams.get("event")),e=await salesEvent(env,event);
  if(path==="/api/admin/sales/access" && method==="POST") {
   const b=await input(request);
   if(b.reset && role!=="admin")fail(403,"Admin access required");
   if(b.reset) await env.DB.prepare("UPDATE sales_access SET version=version+1 WHERE brand_id=? AND event_id=?").bind(BRAND,event).run();
   const version=await accessVersion(env,event), expiry=Date.now()+7*86400000;
-  const payload=event+":"+version+":"+expiry;
-  return json({token:payload+":"+await sign(env,"staff:"+payload),expires_at:new Date(expiry).toISOString()});
+  const named=!!rep||await personalLoginsRequired(env);
+  const payload=event+":"+version+":"+expiry+(named?":"+(rep?.id||'brand_admin')+":"+(rep?.auth_version||0):'');
+  return json({token:payload+":"+await sign(env,(named?'staff-personal:':'staff:')+payload),expires_at:new Date(expiry).toISOString()});
  }
  if(path==="/api/admin/sales/drink-prices" && method==="PUT") return await saveDrinkPrices(request,env,event);
  if(path==="/api/admin/sales/prices" && method==="PUT") return await saveBottlePrices(request,env,event);
  if(path==="/api/admin/sales/date" && method==="PATCH") {
   const b=await input(request),error=saleDateError(b.sale_date,e.date);if(error)fail(400,error);
-  const sale=await env.DB.prepare("SELECT id FROM event_sales WHERE id=? AND brand_id=? AND event_id=?").bind(id(b.id),BRAND,event).first();if(!sale)fail(404,"Sale not found");
+  const sale=await env.DB.prepare("SELECT id,rep_id FROM event_sales WHERE id=? AND brand_id=? AND event_id=?").bind(id(b.id),BRAND,event).first();if(!sale)fail(404,"Sale not found");
+  if(rep&&sale.rep_id!==rep.id)fail(403,'You can only edit dates on your own sales.');
   await env.DB.prepare("UPDATE event_sales SET sale_date=? WHERE id=? AND brand_id=? AND event_id=?").bind(b.sale_date,sale.id,BRAND,event).run();
+  await invalidateReview(env,sale.id);if(sale.rep_id)await repAudit(env,{repId:sale.rep_id,event,actor:rep?.id||'brand_admin',action:'sale_date_changed',target:sale.id,details:{sale_date:b.sale_date}});
   return json({ok:true,sale_date:b.sale_date});
  }
  if(path==="/api/admin/sales" && method==="GET") {
-  const rows=await env.DB.prepare("SELECT id,product,quantity,tasted,unit_cents,created_at,voided_at,channel,expression,revision,sale_date FROM event_sales WHERE brand_id=? AND event_id=? ORDER BY created_at DESC").bind(BRAND,event).all();
-  return json({rows:rows.results,prices:await bottlePrices(env,event),drink_prices:await readDrinkPrices(env,event)});
+  const rows=await env.DB.prepare("SELECT s.id,s.product,s.quantity,s.tasted,s.unit_cents,s.created_at,s.voided_at,s.channel,s.expression,s.revision,s.sale_date,s.rep_id,s.rep_name,coalesce(v.status,'unreviewed') AS review_status,v.note AS review_note FROM event_sales s LEFT JOIN rep_sale_reviews v ON v.sale_id=s.id AND v.brand_id=s.brand_id WHERE s.brand_id=? AND s.event_id=? ORDER BY s.created_at DESC").bind(BRAND,event).all();
+  return json({rows:rows.results.map(r=>rep&&r.rep_id!==rep.id?{...r,review_note:null}:r),prices:await bottlePrices(env,event),drink_prices:await readDrinkPrices(env,event)});
  }
  fail(404,"Not found");
 }
 async function staffSales(request,env,url,path,method) {
- const token=request.headers.get("X-Staff-Token")||"";
- if(token.length>300)fail(403,"Invalid staff link");
- if(token.split(":").length!==4)fail(403,"Invalid staff link");
- const [event,ver,exp,sig]=token.split(":");
- if(!event||!/^\d+$/.test(ver||"")||!/^\d+$/.test(exp||"")||Number(exp)<Date.now()||Number(exp)>Date.now()+8*86400000||!sig)fail(403,"Staff link expired. Ask the event manager for a new QR code.");
- if(!await equal(sig,await sign(env,"staff:"+event+":"+ver+":"+exp)))fail(403,"Invalid staff link");
+ const token=request.headers.get("X-Staff-Token")||"",parts=token.split(':');
+ if(token.length>400||![4,6].includes(parts.length))fail(403,"Invalid staff link");
+ const [event,ver,exp]=parts,named=parts.length===6,sig=parts.at(-1),actorId=named?parts[3]:null,actorVersion=named?parts[4]:null;
+ if(!event||!/^\d+$/.test(ver||'')||!/^\d+$/.test(exp||'')||Number(exp)<Date.now()||Number(exp)>Date.now()+8*86400000||!sig)fail(403,"Staff link expired. Ask the event manager for a new QR code.");
+ const payload=parts.slice(0,-1).join(':');if(!await equal(sig,await sign(env,(named?'staff-personal:':'staff:')+payload)))fail(403,"Invalid staff link");
+ let actor=null;
+ if(named){
+  if(actorId==='brand_admin'){if(await legacyAdmin(request,env)!=='admin')fail(403,'Sign in as the brand admin to use this counter.');}
+  else{actor=await getRepSession(request,env);if(!actor||actor.id!==actorId||String(actor.auth_version)!==actorVersion)fail(403,'Sign in from Rep Home to record sales under your name.');await requireAssignment(env,actor,event);}
+ }else if(await personalLoginsRequired(env)||await getRepSession(request,env))fail(403,'Individual rep sign in is now required. Open Rep Home.');
  const e=await salesEvent(env,event);
  if(Number(ver)!==await accessVersion(env,event))fail(403,"This staff link was reset. Ask for the new QR code.");
- if(path==="/api/staff/event" && method==="GET")return json({...await publicEvent(e,env),prices:await bottlePrices(env,event),drink_prices:await readDrinkPrices(env,event)});
+ if(path==="/api/staff/event" && method==="GET")return json({...await publicEvent(e,env),prices:await bottlePrices(env,event),drink_prices:await readDrinkPrices(env,event),...(actor?{rep:{id:actor.id,name:actor.name,kind:actor.kind}}:{})});
  if(path==="/api/staff/drink-prices" && method==="PUT") return await saveDrinkPrices(request,env,event);
  if(path==="/api/staff/prices" && method==="PUT")return await saveBottlePrices(request,env,event);
  if(path==="/api/staff/sales" && method==="POST") {
@@ -643,24 +666,29 @@ async function staffSales(request,env,url,path,method) {
   // Replays of entries saved before this upgrade remain safe and retain their original data.
   const previous=await env.DB.prepare("SELECT * FROM event_sales WHERE id=?").bind(saleId).first();
   if(previous){
+    if(actor&&previous.rep_id!==actor.id)fail(409,'Sale identifier already used');
     if(previous.brand_id!==BRAND||previous.event_id!==event||previous.channel!==channel||previous.product!==product||previous.quantity!==quantity||previous.tasted!==(b.tasted?1:0)||(previous.expression!==null && expression!==undefined && previous.expression!==expression))fail(409,"Sale identifier already used");
     if(b.sale_date!==undefined&&b.sale_date!==(previous.sale_date||e.date))fail(409,"Sale identifier already used");
-    return json({ok:true,id:saleId,expression:previous.expression,sale_date:previous.sale_date},201);
+    if(actor)await repAudit(env,{repId:actor.id,event,actor:actor.id,action:'sale_recorded',target:saleId});
+    return json({ok:true,id:saleId,expression:previous.expression,sale_date:previous.sale_date,...(actor?{rep_id:previous.rep_id,rep_name:previous.rep_name}:{})},201);
   }
   if(!["off_premise","on_premise"].includes(channel) || (channel==="off_premise" && !["blanco","reposado"].includes(product)) || (channel==="on_premise" && !["cocktail","pour"].includes(product)) || !["blanco","reposado"].includes(expression) || !["cocktail","blanco","reposado","pour"].includes(product)||!Number.isInteger(quantity)||quantity<1||quantity>99||typeof b.tasted!=="boolean")fail(400,"Invalid sale");
   const saleDate=b.sale_date===undefined?e.date:b.sale_date,error=saleDateError(saleDate,e.date);if(error)fail(400,error);
   const prices=await bottlePrices(env,event);
-  await env.DB.prepare("INSERT OR IGNORE INTO event_sales(id,brand_id,event_id,product,quantity,tasted,unit_cents,created_at,voided_at,access_version,channel,expression,sale_date) VALUES(?,?,?,?,?,?,?,?,NULL,?,?,?,?)").bind(saleId,BRAND,event,product,quantity,b.tasted?1:0,(channel==="off_premise"?prices[product]:null)??null,new Date().toISOString(),Number(ver),channel,expression,saleDate).run();
+  await env.DB.prepare("INSERT OR IGNORE INTO event_sales(id,brand_id,event_id,product,quantity,tasted,unit_cents,created_at,voided_at,access_version,channel,expression,sale_date,rep_id,rep_name) VALUES(?,?,?,?,?,?,?,?,NULL,?,?,?,?,?,?)").bind(saleId,BRAND,event,product,quantity,b.tasted?1:0,(channel==="off_premise"?prices[product]:null)??null,new Date().toISOString(),Number(ver),channel,expression,saleDate,actor?.id||null,actor?.name||(named?'Brand admin':null)).run();
   const saved=await env.DB.prepare("SELECT * FROM event_sales WHERE id=?").bind(saleId).first();
-  if(saved.brand_id!==BRAND||saved.event_id!==event||saved.channel!==channel||saved.expression!==expression||saved.product!==product||saved.quantity!==quantity||saved.tasted!==(b.tasted?1:0)||saved.sale_date!==saleDate)fail(409,"Sale identifier already used");
-  return json({ok:true,id:saleId,expression:saved.expression,sale_date:saved.sale_date},201);
+  if(saved.brand_id!==BRAND||saved.event_id!==event||saved.channel!==channel||saved.expression!==expression||saved.product!==product||saved.quantity!==quantity||saved.tasted!==(b.tasted?1:0)||saved.sale_date!==saleDate||(saved.rep_id||null)!==(actor?.id||null))fail(409,"Sale identifier already used");
+  if(actor)await repAudit(env,{repId:actor.id,event,actor:actor.id,action:'sale_recorded',target:saleId});
+  return json({ok:true,id:saleId,expression:saved.expression,sale_date:saved.sale_date,...(actor?{rep_id:saved.rep_id,rep_name:saved.rep_name}:{})},201);
  }
  if(path==="/api/staff/undo" && method==="POST") {
   const b=await input(request);
   const sale=await env.DB.prepare("SELECT * FROM event_sales WHERE id=? AND brand_id=? AND event_id=? AND access_version=?").bind(id(b.id),BRAND,event,Number(ver)).first();
   if(!sale)fail(404,"Sale not found");
+  if(actor&&sale.rep_id!==actor.id)fail(403,'You can only undo your own sales.');
   if(!sale.voided_at && Date.parse(sale.created_at)<Date.now()-120000)fail(409,"Undo is available for two minutes after recording");
   await env.DB.prepare("UPDATE event_sales SET voided_at=coalesce(voided_at,?) WHERE id=? AND brand_id=? AND event_id=?").bind(new Date().toISOString(),sale.id,BRAND,event).run();
+  if(actor)await repAudit(env,{repId:actor.id,event,actor:actor.id,action:'sale_undone',target:sale.id});
   return json({ok:true});
  }
  fail(404,"Not found");

@@ -1,3 +1,4 @@
+import {invalidateReview} from './rep-accounts.js';
 const json=(b,s=200)=>new Response(JSON.stringify(b),{status:s,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
 export async function manageReport(request,env,url,role){
  if(role!=='admin')return json({error:'Admin access required'},403);
@@ -33,6 +34,7 @@ export async function manageReport(request,env,url,role){
    env.DB.prepare('INSERT INTO report_audit SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM event_sales WHERE id=? AND brand_id=? AND event_id=? AND revision=?)').bind(uid(),'rimari',event,'sale_correction',old.id,JSON.stringify(old),JSON.stringify(after),reason,now,old.id,'rimari',event,b.revision),
    env.DB.prepare('UPDATE event_sales SET quantity=?,unit_cents=?,voided_at=?,revision=revision+1 WHERE id=? AND brand_id=? AND event_id=? AND revision=?').bind(after.quantity,price,after.voided_at,old.id,'rimari',event,b.revision)
   ]);
+  if(r[1].meta.changes)await invalidateReview(env,old.id);
   return r[1].meta.changes?json({ok:true}):json({error:'Sale changed. Refresh and try again.'},409);
  }
  return json({error:'Not found'},404);
