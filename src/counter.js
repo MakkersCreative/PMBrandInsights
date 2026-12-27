@@ -4,6 +4,7 @@ import {staffCounter} from './sales.js';
 import './prototype.css';
 import './routes.css';
 import './sales.css';
+import './rep-access.css';
 const theme=document.createElement('style');theme.textContent=brand.themeCSS;document.head.append(theme);
 async function open(){
  const admin=location.pathname.startsWith('/admin/'),session=await api('/api/admin/session').catch(()=>null);

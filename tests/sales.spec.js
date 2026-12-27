@@ -41,7 +41,7 @@ test('event sales separate purchase locations, freeze prices, prevent duplicates
  await page.screenshot({path:'screenshots/rimari-event-sales.png',fullPage:true});
  const download=page.waitForEvent('download');await page.locator('#salesCsvBtn').click();const csv=await download;expect(csv.suggestedFilename()).toContain(event);
  await page.locator('#salesPresentBtn').click();await expect(page.locator('#deckScale')).toContainText('Rimari sold');await page.setViewportSize({width:1440,height:1000});await page.screenshot({path:'screenshots/rimari-sales-presentation.png'});expect(await page.locator('#deckScale .dk-slide').evaluate(s=>s.querySelector('p').getBoundingClientRect().bottom<s.querySelector('.dk-foot').getBoundingClientRect().top)).toBe(true);await page.setViewportSize({width:430,height:932});await page.getByRole('link',{name:'Close Presentation',exact:true}).click();
- await page.getByRole('link',{name:'Create QR Code',exact:true}).click();await page.getByRole('button',{name:'Staff Sales Counter · Staff Only'}).click();await expect(page.locator('dialog canvas')).toBeVisible();await page.getByRole('button',{name:'Close',exact:true}).click();
+ await page.getByRole('link',{name:'Create QR Code',exact:true}).click();await page.getByRole('button',{name:'Admin Sales Counter'}).click();await expect(page.locator('dialog canvas')).toBeVisible();await page.getByRole('button',{name:'Close',exact:true}).click();
  await page.getByRole('button',{name:'Customer Feedback',exact:true}).click();await expect(page.locator('#rpBody')).toBeVisible();
  const viewer=await browser.newContext();expect((await viewer.request.get('/api/rep/sales?event='+event)).status()).toBe(401);
  await personalRep(viewer.request,[event]);
