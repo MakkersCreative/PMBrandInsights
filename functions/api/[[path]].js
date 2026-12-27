@@ -1,3 +1,4 @@
+import {handleManagedSales,ownerOf,ownershipFields,ownershipJoins,ownerExpr,changeSaleDate} from '../../server/rep-ownership.js';
 import {saleDateError} from '../../server/sale-date.js';
 import {getRepSession,assignedEventIds,requireAssignment,handleRepAccess,handleRepManagement,clearRepSession,repAudit,invalidateReview} from '../../server/rep-accounts.js';
 import {readDrinkPrices,saveDrinkPrices} from "../../server/drink-prices.js";
@@ -303,6 +304,7 @@ export async function onRequest({ request, env, waitUntil }) {
     if(path.startsWith('/api/staff/'))fail(403,'Shared sales links have ended. Open Rep Home and sign in.');
     if(path.startsWith('/api/rep/staff/'))return await staffSales(request,env,url,path.replace('/api/rep/staff/','/api/staff/'),method,'rep');
     if(path.startsWith('/api/admin/staff/'))return await staffSales(request,env,url,path.replace('/api/admin/staff/','/api/staff/'),method,'admin');
+    if(path.startsWith('/api/rep/managed-sales'))return await handleManagedSales(request,env,url,{input,rep:await getRepSession(request,env)});
     if(repSite){
       if(!await getRepSession(request,env))fail(401,'Sign in with your rep account.');
       const allowed={GET:['session','events','config','responses','contacts','stock-requests','sales'],POST:['logout','sales/access'],PATCH:['sales/date'],PUT:['sales/prices','sales/drink-prices']};
@@ -363,6 +365,7 @@ export async function onRequest({ request, env, waitUntil }) {
       if(path==='/api/admin/event'&&method==='GET'){
         const selected=url.searchParams.get('e'),event=selected?await salesEvent(env,id(selected)):await current(env);return json(await publicEvent(event,env));
       }
+      if(path.startsWith('/api/admin/rep-sales'))return await handleManagedSales(request,env,url,{input,admin:role==='admin'});
       if(path.startsWith('/api/admin/reps'))return await handleRepManagement(request,env,url,{role,input});
       if (path.startsWith("/api/admin/contacts") || path.startsWith("/api/admin/email")) {if(role!=="admin"&&(path.startsWith("/api/admin/email")||method!=="GET"))fail(403,"Admin access required");return await handleCommunications(request,env,url,path,scope);}
       if (path.startsWith("/api/admin/report/")) return await manageReport(request,env,url,role);
@@ -636,14 +639,13 @@ async function adminSales(request,env,url,path,method,role,rep=null) {
  if(path==="/api/admin/sales/date" && method==="PATCH") {
   const b=await input(request),error=saleDateError(b.sale_date,e.date);if(error)fail(400,error);
   const sale=await env.DB.prepare("SELECT id,rep_id FROM event_sales WHERE id=? AND brand_id=? AND event_id=?").bind(id(b.id),BRAND,event).first();if(!sale)fail(404,"Sale not found");
-  if(rep&&sale.rep_id!==rep.id)fail(403,'You can only edit dates on your own sales.');
-  await env.DB.prepare("UPDATE event_sales SET sale_date=? WHERE id=? AND brand_id=? AND event_id=?").bind(b.sale_date,sale.id,BRAND,event).run();
-  await invalidateReview(env,sale.id);if(sale.rep_id)await repAudit(env,{repId:sale.rep_id,event,actor:rep?.id||'brand_admin',action:'sale_date_changed',target:sale.id,details:{sale_date:b.sale_date}});
+  if(rep&&(sale.rep_id!==rep.id||(await ownerOf(env,sale.id))?.owner_rep_id!==rep.id))fail(403,'You can only edit dates on your own sales.');
+  await changeSaleDate(env,{...sale,event_date:e.date},b.sale_date,rep?.id||'brand_admin');
   return json({ok:true,sale_date:b.sale_date});
  }
  if(path==="/api/admin/sales" && method==="GET") {
-  const rows=await env.DB.prepare("SELECT s.id,s.product,s.quantity,s.tasted,s.unit_cents,s.created_at,s.voided_at,s.channel,s.expression,s.revision,s.sale_date,s.rep_id,s.rep_name,coalesce(v.status,'unreviewed') AS review_status,v.note AS review_note FROM event_sales s LEFT JOIN rep_sale_reviews v ON v.sale_id=s.id AND v.brand_id=s.brand_id WHERE s.brand_id=? AND s.event_id=? ORDER BY s.created_at DESC").bind(BRAND,event).all();
-  return json({rows:rows.results.map(r=>rep&&r.rep_id!==rep.id?{...r,review_note:null}:r),prices:await bottlePrices(env,event),drink_prices:await readDrinkPrices(env,event)});
+  const rows=await env.DB.prepare("SELECT s.id,s.product,s.quantity,s.tasted,s.unit_cents,s.created_at,s.voided_at,s.channel,s.expression,s.revision,s.sale_date,s.rep_id,s.rep_name,coalesce(v.status,'unreviewed') AS review_status,v.note AS review_note"+ownershipFields+" FROM event_sales s LEFT JOIN rep_sale_reviews v ON v.sale_id=s.id AND v.brand_id=s.brand_id"+ownershipJoins+" WHERE s.brand_id=? AND s.event_id=? ORDER BY s.created_at DESC").bind(BRAND,event).all();
+  return json({rows:rows.results.map(r=>rep&&r.rep_id!==rep.id&&r.owner_rep_id!==rep.id?{...r,review_note:null}:r),prices:await bottlePrices(env,event),drink_prices:await readDrinkPrices(env,event)});
  }
  fail(404,"Not found");
 }
@@ -678,8 +680,9 @@ async function staffSales(request,env,url,path,method,site) {
   if(!["off_premise","on_premise"].includes(channel) || (channel==="off_premise" && !["blanco","reposado"].includes(product)) || (channel==="on_premise" && !["cocktail","pour"].includes(product)) || !["blanco","reposado"].includes(expression) || !["cocktail","blanco","reposado","pour"].includes(product)||!Number.isInteger(quantity)||quantity<1||quantity>99||typeof b.tasted!=="boolean")fail(400,"Invalid sale");
   const saleDate=b.sale_date===undefined?e.date:b.sale_date,error=saleDateError(saleDate,e.date);if(error)fail(400,error);
   const prices=await bottlePrices(env,event);
-  await env.DB.prepare("INSERT OR IGNORE INTO event_sales(id,brand_id,event_id,product,quantity,tasted,unit_cents,created_at,voided_at,access_version,channel,expression,sale_date,rep_id,rep_name) VALUES(?,?,?,?,?,?,?,?,NULL,?,?,?,?,?,?)").bind(saleId,BRAND,event,product,quantity,b.tasted?1:0,(channel==="off_premise"?prices[product]:null)??null,new Date().toISOString(),Number(ver),channel,expression,saleDate,actor?.id||null,actor?.name||(named?'Brand admin':null)).run();
+  await env.DB.prepare("INSERT OR IGNORE INTO event_sales(id,brand_id,event_id,product,quantity,tasted,unit_cents,created_at,voided_at,access_version,channel,expression,sale_date,rep_id,rep_name) SELECT ?,?,?,?,?,?,?,?,NULL,?,?,?,?,?,?"+(actor?" WHERE EXISTS(SELECT 1 FROM rep_accounts r JOIN rep_event_assignments a ON a.rep_id=r.id AND a.brand_id=r.brand_id WHERE r.brand_id=? AND r.id=? AND r.status='active' AND r.removed_at IS NULL AND r.auth_version=? AND a.event_id=? AND a.active=1)":"")).bind(saleId,BRAND,event,product,quantity,b.tasted?1:0,(channel==="off_premise"?prices[product]:null)??null,new Date().toISOString(),Number(ver),channel,expression,saleDate,actor?.id||null,actor?.name||(named?'Brand admin':null),...(actor?[BRAND,actor.id,actor.auth_version,event]:[])).run();
   const saved=await env.DB.prepare("SELECT * FROM event_sales WHERE id=?").bind(saleId).first();
+  if(!saved)fail(403,'Event access has ended.');
   if(saved.brand_id!==BRAND||saved.event_id!==event||saved.channel!==channel||saved.expression!==expression||saved.product!==product||saved.quantity!==quantity||saved.tasted!==(b.tasted?1:0)||saved.sale_date!==saleDate||(saved.rep_id||null)!==(actor?.id||null))fail(409,"Sale identifier already used");
   if(actor)await repAudit(env,{repId:actor.id,event,actor:actor.id,action:'sale_recorded',target:saleId});
   return json({ok:true,id:saleId,expression:saved.expression,sale_date:saved.sale_date,...(actor?{rep_id:saved.rep_id,rep_name:saved.rep_name}:{})},201);
@@ -688,9 +691,9 @@ async function staffSales(request,env,url,path,method,site) {
   const b=await input(request);
   const sale=await env.DB.prepare("SELECT * FROM event_sales WHERE id=? AND brand_id=? AND event_id=? AND access_version=?").bind(id(b.id),BRAND,event,Number(ver)).first();
   if(!sale)fail(404,"Sale not found");
-  if(actor&&sale.rep_id!==actor.id)fail(403,'You can only undo your own sales.');
+  if(actor&&(sale.rep_id!==actor.id||(await ownerOf(env,sale.id))?.owner_rep_id!==actor.id))fail(403,'You can only undo your own sales.');
   if(!sale.voided_at && Date.parse(sale.created_at)<Date.now()-120000)fail(409,"Undo is available for two minutes after recording");
-  await env.DB.prepare("UPDATE event_sales SET voided_at=coalesce(voided_at,?) WHERE id=? AND brand_id=? AND event_id=?").bind(new Date().toISOString(),sale.id,BRAND,event).run();
+  const result=await env.DB.prepare("UPDATE event_sales SET voided_at=coalesce(voided_at,?) WHERE id=? AND brand_id=? AND event_id=?"+(actor?" AND id IN (SELECT s.id FROM event_sales s"+ownershipJoins+" WHERE s.brand_id=? AND s.rep_id=? AND ("+ownerExpr+")=? AND EXISTS(SELECT 1 FROM rep_accounts r JOIN rep_event_assignments a ON a.rep_id=r.id AND a.brand_id=r.brand_id WHERE r.brand_id=s.brand_id AND r.id=? AND r.status='active' AND r.removed_at IS NULL AND r.auth_version=? AND a.active=1 AND a.event_id=s.event_id))":"")).bind(new Date().toISOString(),sale.id,BRAND,event,...(actor?[BRAND,actor.id,actor.id,actor.id,actor.auth_version]:[])).run();if(!result.meta.changes)fail(403,'This sale is no longer controlled by your account.');
   if(actor)await repAudit(env,{repId:actor.id,event,actor:actor.id,action:'sale_undone',target:sale.id});
   return json({ok:true});
  }

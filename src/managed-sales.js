@@ -1,0 +1,12 @@
+import {api} from './db.js';
+import {saleDateLabel} from './sale-date.js';
+import './managed-sales.css';
+const node=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
+export async function managedSalesSection(parent){
+ const section=node('section','managed-team');parent.append(section);
+ async function load(){const report=await api('/api/rep/managed-sales');section.replaceChildren();if(!report.sales.length){section.remove();return;}section.append(node('h2',null,'Managed for the team'),node('p','managed-muted','These sales keep their original recorder credit. You can correct sale dates. Only the brand admin can move them. Guest access is assigned separately.'));
+ const totals=node('p','managed-total',`${report.metrics.drinks} drinks · ${report.metrics.bottles} store bottles`);section.append(totals);
+ for(const s of report.sales){const card=node('article','managed-sale');card.append(node('strong',null,`${s.quantity} × ${s.expression==='reposado'?'Reposado':'Blanco'} ${s.channel==='off_premise'?'Bottle':s.product==='pour'?'Neat Pour':'Cocktail'}`),node('p','managed-muted',s.event_name),node('p','managed-muted',s.recorded_by==='Recorded before rep accounts'?s.recorded_by:'Recorded by '+s.recorded_by),node('p','managed-muted','Now managed by '+s.owner_name));
+ const row=node('div','managed-date-row'),date=node('span','managed-muted',saleDateLabel(s,{date:s.event_date})),edit=node('button',null,'Edit date');edit.type='button';edit.onclick=()=>{const form=node('form','managed-date-row'),input=node('input');input.type='date';input.required=true;input.value=s.sale_date||s.event_date;input.setAttribute('aria-label','Sale date');const save=node('button',null,'Save'),cancel=node('button',null,'Cancel'),error=node('p','managed-muted');save.type='submit';cancel.type='button';cancel.onclick=()=>form.remove();form.append(input,save,cancel,error);card.append(form);form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{await api('/api/rep/managed-sales/date',{method:'PATCH',body:{id:s.id,sale_date:input.value}});await load();}catch(e){error.textContent=e.detail||'Could not update sale date.';}finally{save.disabled=false;}};};row.append(date,edit);card.append(row);section.append(card);}
+ }try{await load();}catch{section.replaceChildren(node('p','managed-muted','Managed sales could not load. Refresh to try again.'));}
+}
