@@ -1,3 +1,4 @@
+import {managedSalesSection} from './managed-sales.js';
 import {surveyURL as makeSurveyURL} from './survey-url.js';
 import {repEntry} from './rep-access.js';
 import {eventSubtitle} from "./event-subtitle.js";
@@ -33,6 +34,7 @@ $('copyLink').onclick=async()=>{try{await navigator.clipboard.writeText(surveyUR
 $('shareQR').onclick=async()=>{try{const blob=await new Promise(resolve=>$('qr').toBlob(resolve,'image/png'));const file=new File([blob],'Rimari-Survey-QR-Code.png',{type:'image/png'});if(navigator.share&&navigator.canShare?.({files:[file]}))await navigator.share({title:eventName,files:[file]});else await downloads.save({filename:file.name,data:blob});}catch(error){if(error.name!=='AbortError')$('qrStatus').textContent='Could not share. You can take a screenshot of this QR Code.';}};
  const mine=await api('/api/rep-account/events');personal=mine.rep;
  const bar=document.createElement('div');bar.className='rep-account-bar';const who=document.createElement('span');who.textContent=personal.name+' · '+(personal.kind==='ambassador'?'Ambassador':'Rep')+(personal.verified?' · Brand Verified':'');const out=document.createElement('button');out.textContent='Log Out';out.onclick=async()=>{await api('/api/rep-account/logout',{method:'POST',body:{}});location.href='/rep/';};bar.append(who,out);document.querySelector('.handoff').prepend(bar);
+ await managedSalesSection(document.querySelector('.handoff'));
  if(!mine.events.length){hideActions(true);$('repEventName').textContent='No events assigned yet.';$('repEventMeta').textContent='Your brand will add your next tasting here.';return;}
  const label=document.createElement('label');label.className='rep-event-select';label.textContent='Your Events';const select=document.createElement('select');select.setAttribute('aria-label','Your Events');for(const event of mine.events){const option=document.createElement('option');option.value=event.id;option.textContent=[event.name,eventSubtitle(event)].filter(Boolean).join(' · ');select.append(option);}label.append(select);$('eventInfo').before(label);
  const requested=new URLSearchParams(location.search).get('e');if(requested&&mine.events.some(e=>e.id===requested))select.value=requested;else if(requested){hideActions(true);$('repEventName').textContent='This event is not assigned to you.';$('repEventMeta').textContent='Choose one of your assigned events above.';select.selectedIndex=-1;}

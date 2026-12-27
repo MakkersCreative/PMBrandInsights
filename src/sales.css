@@ -10,3 +10,7 @@
 .rep-sales-view .guest-communications{display:none!important}
 
 .sales-date{gap:6px;margin-bottom:24px}.sales-date input,.sales-sheet input[type=date]{width:170px;min-width:0}.sales-line{grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:4px}.sales-line>strong,.sales-line>.sub{grid-column:1}.sales-edit-date{grid-column:2;grid-row:1/span 2;align-self:center;justify-self:end;white-space:nowrap;border:0;background:none;color:var(--teal);font:13px var(--ui);padding:0 4px;min-height:44px;cursor:pointer}
+
+.sales-line>.sub{grid-column:1/-1}.sales-edit-date{grid-row:1}.sales-attribution{font-size:12px;line-height:1.4}
+
+.sales-line{padding:12px 0}.sales-panel .sales-line>.sub{margin:0;line-height:1.4}.sales-line>.sub:not(.sales-attribution){grid-column:1}.sales-edit-date{grid-row:1/span 2}.sales-panel .sales-line>.sales-attribution{grid-column:1/-1;font-size:12px}
