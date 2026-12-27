@@ -13,6 +13,7 @@ export async function onRequest(context) {
       const assetURL=new URL('/rep/',request.url);const response=await env.ASSETS.fetch(new Request(assetURL,request));const result=new Response(response.body,response);result.headers.set('Cache-Control','no-store');return result;
     }
   }
+  if (pageURL.pathname.startsWith('/api/rep-account/'))return context.next();
   if (!env.SURVEY_PASSWORD) return context.next();
   const path=new URL(request.url).pathname;
   // Dashboard authentication is independent. Gate assets contain no survey data.

@@ -1,4 +1,5 @@
 import "./presentation-mobile.css";
+import {repSignIn,personalLoginRequired} from './rep-access.js';
 import {eventSubtitle} from "./event-subtitle.js";
 import "./rep-navigation.css";
 import {keepQRScreenAwake} from "./qr-wake-lock.js";
@@ -29,6 +30,10 @@ async function start() {
       ? null
       : await api("/api/admin/session").catch(() => null);
   if (route !== "guest" && !session) {
+    if(REP_VIEW&&await personalLoginRequired()){
+      document.body.innerHTML=brand.symbols+'<main class="login"><svg class="mark" aria-hidden="true"><use href="#mark"/></svg><div id="individualSignIn"></div></main>';
+      repSignIn(document.getElementById('individualSignIn'));return;
+    }
     document.body.innerHTML =
       brand.symbols +
       `<main class="login"><svg class="mark"><use href="#mark"/></svg><h1>Rimari</h1><p>Sign In to your event dashboard.</p><form id="login"><label for="password">Dashboard password</label><input id="password" type="password" autocomplete="current-password" required maxlength="512"><button class="btn">Sign In</button><p id="loginError" role="alert"></p></form></main>`;
@@ -48,8 +53,13 @@ async function start() {
             : "Can't connect to the dashboard. Check your connection and try again.";
       }
     };
+    if(REP_VIEW){const link=document.createElement('a');link.href='/rep/';link.textContent='Individual Rep Sign In';link.className='rep-access-brand';link.onclick=event=>{event.preventDefault();repSignIn(document.querySelector('.login'));};document.querySelector('.login').append(link);}
   } else {
     if (route === "card" && session?.role !== "admin") { location.replace("/admin"); return; }
+    if(session?.role==='rep'){
+      const mine=await api('/api/rep-account/events'),requested=new URLSearchParams(location.search).get('e');
+      if(!mine.events.length||requested&&!mine.events.some(e=>e.id===requested)){location.replace('/rep/'+location.search);return;}
+    }
     await boot(session);
   }
 }
@@ -94,19 +104,20 @@ async function boot(session) {
     nav.className = "admin-nav";
     nav.innerHTML =
       '<a href="/admin">Dashboard</a>' + (CAN_MANAGE ? '<a href="/admin/card" target="_blank">Share QR Code</a>' : '<span class="tag">Rep Access</span>') + '<div class="admin-nav-controls">' + (route === 'admin' ? '<button id="refreshDashboard" class="chip" type="button">Refresh</button>' : '') + '<button id="logout" class="chip">Log Out</button></div>';
+    if(CAN_MANAGE){const team=document.createElement('a');team.href='/admin/reps/';team.textContent='Reps & Ambassadors';nav.insertBefore(team,nav.querySelector('.admin-nav-controls'));}
     if (!CAN_MANAGE) {
       nav.classList.add('rep-nav');
       const home=document.createElement('a');home.className='rep-home-link';home.textContent='‹ Rep Home';home.href='/rep/'+location.search;
       const top=document.createElement('div');top.className='rep-top-row';top.append(home,nav.querySelector('.tag'));nav.querySelector('a').replaceWith(top);
 
       const share=document.createElement('button');share.className='chip';share.textContent='Share Results';
-      share.onclick=async()=>{const url=new URL('/admin/rep',location.origin);const event=new URLSearchParams(location.search).get('e');if(event)url.searchParams.set('e',event);try{if(navigator.share)await navigator.share({title:'Rimari Insights',url:url.href});else{await navigator.clipboard.writeText(url.href);toast('Dashboard link copied. View-only password required.');}}catch(error){if(error.name!=='AbortError')toast('Could not share. Copy the dashboard link from your browser.');}};
+      share.onclick=async()=>{const url=new URL('/admin/rep',location.origin);const event=new URLSearchParams(location.search).get('e');if(event)url.searchParams.set('e',event);try{if(navigator.share)await navigator.share({title:'Rimari Insights',url:url.href});else{await navigator.clipboard.writeText(url.href);toast(session?.role==='rep'?'Dashboard link copied. Sign in to view assigned events.':'Dashboard link copied. View-only password required.');}}catch(error){if(error.name!=='AbortError')toast('Could not share. Copy the dashboard link from your browser.');}};
       nav.querySelector('.admin-nav-controls').insertBefore(share,nav.querySelector('#refreshDashboard'));
     }
     host.prepend(nav);
     document.getElementById("logout").onclick = async () => {
       await api("/api/admin/logout", { method: "POST", body: {} });
-      location.href = "/admin";
+      location.href = session?.role==='rep'?'/rep/':"/admin";
     };
   }
   if (route === "card") {
@@ -802,6 +813,7 @@ async function boot(session) {
     rpSel = null,
     rpSelected = new Set(),
     rpSelInit = false,
+    rpLinkedSelectionApplied = false,
     rpStatus = "loading",
     rpSearch = "";
   const $r = (id) => document.getElementById(id);
@@ -955,6 +967,7 @@ async function boot(session) {
   function currentList() {
     if (rpSample) return sampleData();
     const evs = events(rpReal);
+    if(!rpLinkedSelectionApplied&&TRACK.fromLink&&evs.some(e=>e.id===TRACK.eventId)){rpSel=TRACK.eventId;rpLinkedSelectionApplied=true;}
     if (!rpSel || !evs.some((e) => e.id === rpSel))
       rpSel = evs.some((e) => e.id === TRACK.eventId)
         ? TRACK.eventId
@@ -1164,7 +1177,7 @@ async function boot(session) {
         };
     LAST_META = evMeta;
     if(route === "admin" && !rpSample) {
-      salesUI ||= salesDashboard({report:$r("report"),body,canManage:CAN_MANAGE,qr:paintQR,surveyLink:eventLink,presentEvent:openDeck});
+      salesUI ||= salesDashboard({repId:session?.rep?.id||null,report:$r("report"),body,canManage:CAN_MANAGE,qr:paintQR,surveyLink:eventLink,presentEvent:openDeck});
       salesUI.update(evMeta,list);
       commsUI ||= guestCommunications($r("report"), {readOnly:!CAN_MANAGE});
       commsUI.update(evMeta);
@@ -2193,6 +2206,8 @@ async function boot(session) {
   });
   $r("rpEvent").addEventListener("change", (e) => {
     rpSel = e.target.value;
+    rpLinkedSelectionApplied = true;
+    if(session?.role==='rep'){const url=new URL(location.href);url.searchParams.set('e',rpSel);history.replaceState(null,'',url);const home=document.querySelector('.rep-home-link');if(home)home.href='/rep/?e='+encodeURIComponent(rpSel);}
     rpSelInit = false;
     fuState.body = null;
     renderReport();

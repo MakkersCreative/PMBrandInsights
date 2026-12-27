@@ -12,7 +12,7 @@ const names={blanco:'Blanco Bottle',reposado:'Reposado Bottle',cocktail:'Cocktai
 const expressions={blanco:'Blanco',reposado:'Reposado'};
 const saleLabel=r=>r.channel==='on_premise'?(expressions[r.expression]||'Expression Not Recorded')+' · '+names[r.product]:names[r.product];
 const channels={off_premise:'Off-premise',on_premise:'On-premise'};
-function message(error){return error.status===409?'This entry conflicts with an existing sale. Refresh the counter before recording another.':error.status===403?'Staff access expired or reset. Ask the event manager for a new QR code.':'Couldn’t connect. Try again; a retry won’t count the sale twice.';}
+function message(error){if(error.status===403&&error.detail&&/sign in|assigned|your own/i.test(error.detail))return error.detail;return error.status===409?'This entry conflicts with an existing sale. Refresh the counter before recording another.':error.status===403?'Staff access expired or reset. Ask the event manager for a new QR code.':'Couldn’t connect. Try again; a retry won’t count the sale twice.';}
 function bottlePriceForm(prices,onSave){
  const form=node('form','sales-prices bottle-prices');form.append(node('h3',null,'Bottle Prices'),node('p','sub','Shelf price per bottle, before tax. Used only for store bottle sales. New prices apply to future entries.'));
  for(const [key,name]of Object.entries(expressions)){const label=node('label',null,name+' Bottle Price'),input=node('input');input.name=key;input.type='number';input.inputMode='decimal';input.min='0';input.max='10000';input.step='0.01';input.placeholder='Not set';input.value=prices[key]==null?'':(prices[key]/100).toFixed(2);label.append(input);form.append(label);}
@@ -34,7 +34,7 @@ export async function staffCounter(token){
  main.append(back,node('p','sales-eyebrow','RIMARI · EVENT SALES'),title,meta);
  const req=(path,options={})=>api('/api/staff/'+path,{...options,headers:{'X-Staff-Token':token}});
  let event;
- try{event=await req('event');title.textContent=event.name;meta.textContent=eventSubtitle(event);back.href='/rep/?e='+encodeURIComponent(event.id);}catch(e){status.textContent=message(e);main.append(status,node('a','btn ghost','Open Rep Handoff'));main.lastChild.href='/rep/';return;}
+ try{event=await req('event');title.textContent=event.name;meta.textContent=eventSubtitle(event);back.href='/rep/?e='+encodeURIComponent(event.id);if(event.rep)main.append(node('p','rep-account-note','Recording as '+event.rep.name));}catch(e){status.textContent=message(e);main.append(status,node('a','btn ghost','Open Rep Handoff'));main.lastChild.href='/rep/';return;}
  const key='rimari_sale_'+token;
  let confirming=false,confirmationTimer=null;
  function clearConfirmation(){clearTimeout(confirmationTimer);confirmationTimer=null;confirming=false;main.querySelector('.sales-actions button')?.classList.remove('sale-confirmed');updateAction();}
@@ -102,7 +102,7 @@ export async function staffCounter(token){
  if(pending){channel=pending.channel;expression=pending.expression||(channel==='off_premise'?pending.product:null);product=pending.product;input.value=pending.quantity;dateInput.value=pending.sale_date||event.date;actions.hidden=true;retry.hidden=false;status.textContent='One sale is waiting to save. Retry it before recording another.';}
  card.append(node('h2',null,'Where was it bought?'),channelGroup,expressionSection,servingSection,priceSection,qty,dateField,estimate,actions,retry,status,undo);counterNote=node('p','counter-note');main.append(card,counterNote);sync();
 }
-export function salesDashboard({report,body,canManage,qr,surveyLink,presentEvent}){
+export function salesDashboard({report,body,canManage,qr,surveyLink,presentEvent,repId=null}){
  let mode='feedback',event=null,feedback=[],generation=0,data=null;
  const tabs=node('div','sales-tabs');tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Dashboard view');
  const fb=button('Customer Feedback',()=>switchMode('feedback')),sales=button('Event Sales',()=>switchMode('sales'));
@@ -156,7 +156,7 @@ export function salesDashboard({report,body,canManage,qr,surveyLink,presentEvent
   }
   const recent=node('div','card sales-history');recent.append(node('h3',null,'Recent sales'));
   if(!t.rows.length)recent.append(node('p','sub','No sales recorded for this event yet.'));
-  for(const r of [...t.rows].sort(compareSaleDates(event)).slice(0,30)){const line=node('div','sales-line'),edit=button('Edit date',()=>editDate(r),'sales-edit-date');edit.textContent='Edit date';line.append(node('strong',null,`${r.quantity} × ${saleLabel(r)}`),node('span','sub',`${channels[r.channel]} · ${r.tasted?'Tasting-linked':'No / Unsure'} · ${saleDateLabel(r,event)}`),edit);recent.append(line);}panel.append(recent);
+  for(const r of [...t.rows].sort(compareSaleDates(event)).slice(0,30)){const line=node('div','sales-line'),edit=button('Edit date',()=>editDate(r),'sales-edit-date');edit.textContent='Edit date';edit.hidden=!!repId&&r.rep_id!==repId;line.append(node('strong',null,`${r.quantity} × ${saleLabel(r)}`),node('span','sub',`${channels[r.channel]} · ${r.tasted?'Tasting-linked':'No / Unsure'} · ${saleDateLabel(r,event)}${r.rep_name?' · '+r.rep_name:''}`),edit);recent.append(line);}panel.append(recent);
  }
  function editDate(sale){
   const {d,content}=sheet('Edit date'),form=node('form','sales-prices'),label=node('label',null,'Sale date'),input=node('input');input.type='date';input.required=true;input.value=displaySaleDate(sale,event);input.max=new Date().toISOString().slice(0,10);if(event.date)input.min=new Date(Date.parse(event.date+'T12:00:00Z')-365*86400000).toISOString().slice(0,10);label.append(input);
@@ -177,7 +177,7 @@ export function salesDashboard({report,body,canManage,qr,surveyLink,presentEvent
    if(a)content.append(node('p','sub','Anyone with this QR can record sales for this event. Share with staff only.'),button('Reset staff access',async()=>{if(!confirm('Disable all existing staff QR codes for this event?'))return;await access(true);await showQR(type,content);}));
   }catch{content.replaceChildren(node('p','sub','Couldn’t create QR code. Try again.'));}
  }
- function exportCSV(){const header=['event_id','event_name','date','venue','sale_id','product','quantity','tasted_today','unit_price_usd','recorded_at','voided_at','purchase_location','expression','event_drink_price_usd','estimated_drink_value_usd','sale_date'];const rows=data.rows.map(r=>[event.id,event.name,event.date,event.venue,r.id,r.product,r.quantity,r.tasted?'Yes':'No / Unsure',r.channel!=='off_premise'||r.unit_cents===null?'':(r.unit_cents/100).toFixed(2),r.created_at,r.voided_at||'',channels[r.channel],expressions[r.expression]||'Not Recorded',drinkUnitPrice(r,data.drink_prices)===null?'':(drinkUnitPrice(r,data.drink_prices)/100).toFixed(2),r.voided_at||drinkUnitPrice(r,data.drink_prices)===null?'':(drinkUnitPrice(r,data.drink_prices)*r.quantity/100).toFixed(2),displaySaleDate(r,event)]);const csv=[header,...rows].map(r=>r.map(v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n');downloads.save({filename:`rimari-sales-${event.id}.csv`,data:new Blob([csv],{type:'text/csv;charset=utf-8'})});}
+ function exportCSV(){const header=['event_id','event_name','date','venue','sale_id','product','quantity','tasted_today','unit_price_usd','recorded_at','voided_at','purchase_location','expression','event_drink_price_usd','estimated_drink_value_usd','sale_date','rep_id','rep_name','brand_review'];const rows=data.rows.map(r=>[event.id,event.name,event.date,event.venue,r.id,r.product,r.quantity,r.tasted?'Yes':'No / Unsure',r.channel!=='off_premise'||r.unit_cents===null?'':(r.unit_cents/100).toFixed(2),r.created_at,r.voided_at||'',channels[r.channel],expressions[r.expression]||'Not Recorded',drinkUnitPrice(r,data.drink_prices)===null?'':(drinkUnitPrice(r,data.drink_prices)/100).toFixed(2),r.voided_at||drinkUnitPrice(r,data.drink_prices)===null?'':(drinkUnitPrice(r,data.drink_prices)*r.quantity/100).toFixed(2),displaySaleDate(r,event),r.rep_id||'',r.rep_name||'Legacy / shared entry',r.review_status||'unreviewed']);const csv=[header,...rows].map(r=>r.map(v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n');downloads.save({filename:`rimari-sales-${event.id}.csv`,data:new Blob([csv],{type:'text/csv;charset=utf-8'})});}
  function present(){
   const mark=document.getElementById('mark');
   const logo=mark?'<div class="dk-brand"><svg class="dk-brand-mark" viewBox="40 45 300 265" aria-hidden="true">'+mark.innerHTML+'</svg><span>TEQUILA RIMARI</span></div>':'';

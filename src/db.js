@@ -9,6 +9,7 @@ export async function api(path, options = {}) {
   if (!response.ok) {
     const e = new Error(`Request failed (${response.status})`);
     e.status = response.status;
+    try{e.detail=(await response.json()).error;}catch{}
     e.retryAfter = Number(response.headers.get("Retry-After")) || 60;
     throw e;
   }
