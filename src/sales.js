@@ -29,12 +29,12 @@ function drinkPriceForm(prices,onSave){
 export async function staffCounter(token){
  document.body.replaceChildren();document.body.dataset.route='staff';
  const main=node('main','sales-counter');document.body.append(main);
- const back=node('a','sales-back rep-home-link','‹ Rep Home');back.href='/rep/';
+ const owner=location.pathname.startsWith('/admin/'),back=node('a','sales-back rep-home-link',owner?'‹ Dashboard':'‹ Rep Home');back.href=owner?'/admin':'/rep/';
  const title=node('h1',null,'Rimari'),meta=node('p','sub'),status=node('p','sales-status');status.setAttribute('role','status');
  main.append(back,node('p','sales-eyebrow','RIMARI · EVENT SALES'),title,meta);
  const req=(path,options={})=>api('/api/staff/'+path,{...options,headers:{'X-Staff-Token':token}});
  let event;
- try{event=await req('event');title.textContent=event.name;meta.textContent=eventSubtitle(event);back.href='/rep/?e='+encodeURIComponent(event.id);if(event.rep)main.append(node('p','rep-account-note','Recording as '+event.rep.name));}catch(e){status.textContent=message(e);main.append(status,node('a','btn ghost','Open Rep Handoff'));main.lastChild.href='/rep/';return;}
+ try{event=await req('event');title.textContent=event.name;meta.textContent=eventSubtitle(event);back.href=(owner?'/admin?e=':'/rep/?e=')+encodeURIComponent(event.id);if(event.rep)main.append(node('p','rep-account-note','Recording as '+event.rep.name));}catch(e){status.textContent=message(e);main.append(status,node('a','btn ghost',owner?'Open Dashboard':'Open Rep Home'));main.lastChild.href=owner?'/admin':'/rep/';return;}
  const key='rimari_sale_'+token;
  let confirming=false,confirmationTimer=null;
  function clearConfirmation(){clearTimeout(confirmationTimer);confirmationTimer=null;confirming=false;main.querySelector('.sales-actions button')?.classList.remove('sale-confirmed');updateAction();}
@@ -164,7 +164,7 @@ export function salesDashboard({report,body,canManage,qr,surveyLink,presentEvent
   form.onsubmit=async ev=>{ev.preventDefault();save.disabled=true;try{await api('/api/admin/sales/date?event='+encodeURIComponent(event.id),{method:'PATCH',body:{id:sale.id,sale_date:input.value}});d.close();await load(true);}catch(error){status.textContent=error.status===400?'Choose a valid sale date, no later than today and within 365 days before the event.':'Could not save the date. Please try again.';}finally{save.disabled=false;}};
  }
  async function access(reset=false){return api('/api/admin/sales/access?event='+event.id,{method:'POST',body:{reset}});}
- const staffURL=token=>location.origin+'/sales/#token='+encodeURIComponent(token);
+ const staffURL=token=>location.origin+(canManage?'/admin/sales/':'/rep/sales/')+'#token='+encodeURIComponent(token);
  async function openCounter(){try{const a=await access();location.assign(staffURL(a.token));}catch{alert('Couldn’t open the counter. Try again.');}}
  function sheet(title){const d=node('dialog','sales-sheet'),h=node('h2',null,title),content=node('div');d.append(h,content,button('Close',()=>d.close()));document.body.append(d);d.addEventListener('close',()=>d.remove());d.showModal();return{d,content};}
  function chooseQR(){const {content}=sheet('Create QR Code');content.append(button('Customer Survey · For guests',()=>showQR('customer',content)),button('Staff Sales Counter · Staff only',()=>showQR('staff',content)));}

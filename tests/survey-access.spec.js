@@ -1,4 +1,11 @@
+import {personalRep} from './rep-fixture.js';
 import {test,expect} from '@playwright/test';
+test('old root QR links and new survey QR links preserve event details and guest password behavior',async({request,browser,baseURL})=>{
+ test.skip(!process.env.SURVEY_PASSWORD,'Runs with the existing survey password enabled');
+ await request.post('/api/admin/login',{data:{password:process.env.ADMIN_PASSWORD||'local-smoke-test-password'}});const event=await(await request.get('/api/admin/event?e=rimari_first')).json();expect(event.survey_invite).toMatch(/^[a-f0-9]{64}$/);
+ for(const path of ['/','/survey/']){const c=await browser.newContext({baseURL}),p=await c.newPage();try{const link=new URL(path,baseURL);for(const [key,value]of Object.entries({e:event.id,invite:event.survey_invite,n:'Beso Tasting',d:'2026-12-09',v:'Beso Buckhead'}))link.searchParams.set(key,value);link.hash='share=guest';await p.goto(link.href);await expect(p.locator('#welcome')).toBeVisible();await expect(p.locator('#surveyPassword')).toHaveCount(0);const url=new URL(p.url());expect(url.pathname).toBe('/survey/');expect(url.searchParams.get('e')).toBe(event.id);expect(url.searchParams.get('n')).toBe('Beso Tasting');expect(url.searchParams.get('d')).toBe('2026-12-09');expect(url.searchParams.get('v')).toBe('Beso Buckhead');expect(url.hash).toBe('#share=guest');expect(url.searchParams.has('invite')).toBe(false);expect((await p.request.get('/api/admin/session')).status()).toBe(401);expect((await p.request.get('/api/rep/session')).status()).toBe(401);expect((await p.request.get('/api/config')).status()).toBe(200);}finally{await c.close();}}
+ expect((await request.get('/api/config')).status()).toBe(401);
+});
 test('survey password protects the page, event data, and submissions while leaving admin login available',async({page,request})=>{
   test.skip(!process.env.SURVEY_PASSWORD,'Runs with the survey gate enabled');
   expect((await request.get('/?e=rimari_first')).status()).toBe(401);
@@ -54,7 +61,7 @@ test('survey sessions are invalidated by a password change and reject expired or
 
 test('a fresh guest can scan the rep QR and submit without a password, while dashboard access stays protected',async({page,request})=>{
   test.skip(!process.env.SURVEY_PASSWORD,'Runs with survey gate enabled');
-  await page.goto('/rep/?e=rimari_first');
+  await personalRep(page.request);await page.goto('/rep/?e=rimari_first');
   await expect(page.locator('#showQR')).toBeEnabled();await page.locator('#showQR').click();
   const link=await page.locator('#surveyLink').getAttribute('href');const invite=new URL(link);
   expect(invite.searchParams.get('invite')).toMatch(/^[a-f0-9]{64}$/);
@@ -63,7 +70,7 @@ test('a fresh guest can scan the rep QR and submit without a password, while das
   expect((await request.get(forged.href)).status()).toBe(401);
   const differentEvent=new URL(link);differentEvent.searchParams.set('e','not_this_event');
   expect((await request.get(differentEvent.href)).status()).toBe(401);
-  await page.goto(link);
+  await page.request.post('/api/rep-account/logout',{data:{}});await page.goto(link);
   await expect(page.locator('#welcome')).toBeVisible();
   await expect(page.locator('#surveyPassword')).toHaveCount(0);
   expect(new URL(page.url()).searchParams.has('invite')).toBe(false);

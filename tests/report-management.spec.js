@@ -1,3 +1,4 @@
+import {personalRep} from './rep-fixture.js';
 import {test,expect} from '@playwright/test';
 test('admins correct audited sales and archive-reset only one event; reps cannot modify reports',async({page,request,browser})=>{
  await request.post('/api/admin/login',{data:{password:process.env.ADMIN_PASSWORD||'local-smoke-test-password'}});
@@ -5,11 +6,11 @@ test('admins correct audited sales and archive-reset only one event; reps cannot
  await request.post('/api/admin/events',{data:{id:event,name:'Reset Test Event',date:'2026-12-09',venue:'Test',url:'https://rimaritequila.proofandmarket.com'}});
  const access=await(await request.post('/api/admin/sales/access?event='+event,{data:{}})).json();
  await request.put('/api/admin/sales/prices?event='+event,{data:{blanco:4000,reposado:4500}});
- await request.post('/api/staff/sales',{headers:{'X-Staff-Token':access.token},data:{id:sale,product:'blanco',quantity:2,tasted:true,channel:'off_premise'}});
+ await request.post('/api/admin/staff/sales',{headers:{'X-Staff-Token':access.token},data:{id:sale,product:'blanco',quantity:2,tasted:true,channel:'off_premise'}});
  const correction={id:sale,revision:0,quantity:3,unit_cents:4200,voided:false,reason:'Correct imported quantity'};
- const viewer=await browser.newContext();await viewer.request.post('/api/admin/login',{data:{password:process.env.VIEWER_PASSWORD||'local-viewer-test-password'}});
- expect((await viewer.request.put('/api/admin/report/sale?event='+event,{data:correction})).status()).toBe(403);
- expect((await viewer.request.post('/api/admin/report/reset?event='+event,{data:{}})).status()).toBe(403);
+ const viewer=await browser.newContext();await personalRep(viewer.request,[event]);
+ expect((await viewer.request.put('/api/rep/report/sale?event='+event,{data:correction})).status()).toBe(403);
+ expect((await viewer.request.post('/api/rep/report/reset?event='+event,{data:{}})).status()).toBe(403);
  expect((await request.put('/api/admin/report/sale?event='+event,{data:correction})).status()).toBe(200);
  expect((await request.put('/api/admin/report/sale?event='+event,{data:correction})).status()).toBe(409);
  let data=await(await request.get('/api/admin/sales?event='+event)).json();expect(data.rows[0]).toMatchObject({quantity:3,unit_cents:4200,revision:1});
@@ -21,6 +22,6 @@ test('admins correct audited sales and archive-reset only one event; reps cannot
  expect((await request.post('/api/admin/report/reset?event='+event,{data:reset})).status()).toBe(200);
  data=await(await request.get('/api/admin/sales?event='+event)).json();expect(data.rows).toHaveLength(0);expect(data.prices.blanco).toBe(4000);
  data=await(await request.get('/api/admin/sales?event='+archive)).json();expect(data.rows[0]).toMatchObject({quantity:3,unit_cents:4200});
- expect((await request.get('/api/staff/event',{headers:{'X-Staff-Token':access.token}})).status()).toBe(403);
+ expect((await request.get('/api/admin/staff/event',{headers:{'X-Staff-Token':access.token}})).status()).toBe(403);
  await viewer.close();
 });

@@ -1,4 +1,8 @@
+const repSite=()=>/^\/rep(?:\/|$)/.test(location.pathname);
+const reportSite=()=>location.pathname.startsWith('/admin')||location.pathname.startsWith('/rep/dashboard');
 export async function api(path, options = {}) {
+  if(repSite()&&path.startsWith('/api/admin/'))path=path.replace('/api/admin/','/api/rep/');
+  if(path.startsWith('/api/staff/'))path=path.replace('/api/staff/',repSite()?'/api/rep/staff/':'/api/admin/staff/');
   const { body, ...rest } = options;
   const response = await fetch(path, {
     credentials: "same-origin",
@@ -41,7 +45,7 @@ function subscribe(path, callback, error) {
     entry.pending = (async () => {
     try {
       let s;
-      if (path === "config/event") s = snapshot(await api(location.pathname.startsWith("/admin") ? "/api/admin/config" : "/api/config"));
+      if (path === "config/event") s = snapshot(await api(reportSite() ? "/api/admin/config" : "/api/config"));
       else if (path === "events") {
         const rows = await api("/api/admin/events");
         s = { docs: rows.map(snapshot), metadata: { fromCache: false } };
@@ -79,7 +83,7 @@ function subscribe(path, callback, error) {
   entry.refresh = update;
   if (entry.last) callback(entry.last);
   else update();
-  if (location.pathname.startsWith("/admin") && !entry.timer) {
+  if (reportSite() && !entry.timer) {
     entry.timer = setInterval(update, 15000);
     entry.visible = () => {
       if (!document.hidden) update();
